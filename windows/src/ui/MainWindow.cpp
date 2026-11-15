@@ -1024,34 +1024,28 @@ void drawText(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1SolidColorBrus
 void drawButton(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1SolidColorBrush* brush, const D2D1_RECT_F& r,
                 const std::string& label, bool enabled, bool active, D2D1_COLOR_F activeFill,
                 std::vector<ClickTarget>& clicks, std::function<void()> onClick, D2D1_POINT_2F hoverPt,
-                float radius = 1.0f, D2D1_COLOR_F customIdleBg = rgba(kColControl)) {
+                float /*radius*/ = 0.0f, D2D1_COLOR_F customIdleBg = rgba(kColControl)) {
     const bool hovered = enabled && pointInRect(hoverPt.x, hoverPt.y, r);
     const bool isBlueIdle = enabled && !active && (customIdleBg.b > customIdleBg.r + 0.25f);
     D2D1_COLOR_F bg = customIdleBg;
-    D2D1_COLOR_F border = isBlueIdle ? rgba(0x3DA6FF) : rgba(kColBorderControl, enabled ? 0.95f : 0.45f);
     D2D1_COLOR_F textCol = enabled ? rgba(kColTextPrimary) : rgba(kColTextMuted);
 
     if (active) {
         bg = activeFill;
-        border = activeFill;
         const float lum = 0.299f * activeFill.r + 0.587f * activeFill.g + 0.114f * activeFill.b;
         textCol = (lum > 0.62f) ? rgba(0x0A0A0A) : rgba(0xFFFFFF);
     } else if (hovered) {
         bg = isBlueIdle ? rgba(kColAccent) : rgba(kColControlHover);
-        border = isBlueIdle ? rgba(0x66B8FF) : rgba(0x707070);
     } else if (!enabled) {
-        bg = rgba(kColPanelSubtle);
+        bg = rgba(0x161616);
     }
 
+    // Solid tonal console keycaps without ubiquitous thin wireframe borders
     brush->SetColor(bg);
-    if (radius <= 0.5f) {
-        rt->FillRectangle(r, brush);
-        brush->SetColor(border);
+    rt->FillRectangle(r, brush);
+    if (isBlueIdle && hovered) {
+        brush->SetColor(rgba(0x4CB3FF));
         rt->DrawRectangle(r, brush, 1.0f);
-    } else {
-        rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), brush);
-        brush->SetColor(border);
-        rt->DrawRoundedRectangle(D2D1::RoundedRect(r, radius, radius), brush, 1.0f);
     }
     drawText(rt, fmt, brush, label, r, textCol, DWRITE_TEXT_ALIGNMENT_CENTER);
     if (enabled && onClick) {
@@ -1066,8 +1060,6 @@ void drawMenuItemButton(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1Soli
     if (hovered) {
         brush->SetColor(rgba(kColControl));
         rt->FillRectangle(r, brush);
-        brush->SetColor(rgba(kColBorderControl));
-        rt->DrawRectangle(r, brush, 1.0f);
     }
     drawText(rt, fmt, brush, label, r, hovered ? rgba(kColTextPrimary) : rgba(kColTextSecondary),
              DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -1078,16 +1070,18 @@ void drawDropdownButton(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1Soli
                         const D2D1_RECT_F& r, const std::string& text, bool enabled,
                         std::vector<ClickTarget>& clicks, std::function<void()> onClick, D2D1_POINT_2F hoverPt) {
     const bool hovered = enabled && pointInRect(hoverPt.x, hoverPt.y, r);
-    brush->SetColor(enabled ? (hovered ? rgba(0x141414) : rgba(kColWell)) : rgba(kColPanelSubtle));
+    brush->SetColor(enabled ? (hovered ? rgba(0x161616) : rgba(kColWell)) : rgba(0x141414));
     rt->FillRectangle(r, brush);
-    brush->SetColor(hovered ? rgba(0x707070) : rgba(kColBorderControl, enabled ? 0.95f : 0.45f));
-    rt->DrawRectangle(r, brush, 1.0f);
+    if (hovered) {
+        brush->SetColor(rgba(kColBorderControl, 0.7f));
+        rt->DrawLine({r.left, r.bottom - 0.5f}, {r.right, r.bottom - 0.5f}, brush, 1.0f);
+    }
 
-    const D2D1_RECT_F textRect = {r.left + 8.0f, r.top, r.right - 22.0f, r.bottom};
+    const D2D1_RECT_F textRect = {r.left + 10.0f, r.top, r.right - 24.0f, r.bottom};
     drawText(rt, fmt, brush, text.empty() ? "(无)" : text, textRect,
              enabled ? rgba(kColTextPrimary) : rgba(kColTextMuted));
 
-    const D2D1_RECT_F arrowRect = {r.right - 20.0f, r.top, r.right - 4.0f, r.bottom};
+    const D2D1_RECT_F arrowRect = {r.right - 22.0f, r.top, r.right - 4.0f, r.bottom};
     drawText(rt, fmt, brush, "▾", arrowRect, enabled ? rgba(kColTextSecondary) : rgba(kColTextMuted),
              DWRITE_TEXT_ALIGNMENT_CENTER);
     if (enabled && onClick) {
@@ -1098,24 +1092,21 @@ void drawDropdownButton(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1Soli
 void drawToggleSwitch(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1SolidColorBrush* brush, const D2D1_RECT_F& r,
                       const std::string& label, bool on, D2D1_COLOR_F onColor, std::vector<ClickTarget>& clicks,
                       std::function<void()> onClick) {
-    // Pro-audio rectangular console rocker switch instead of a bubbly SaaS pill toggle
-    const float trackW = 28.0f;
-    const float trackH = 14.0f;
+    const float trackW = 30.0f;
+    const float trackH = 15.0f;
     const float ty = r.top + ((r.bottom - r.top) - trackH) * 0.5f;
     const D2D1_RECT_F track = {r.left, ty, r.left + trackW, ty + trackH};
-    brush->SetColor(on ? D2D1::ColorF(onColor.r * 0.35f, onColor.g * 0.35f, onColor.b * 0.35f, 1.0f) : rgba(kColWell));
+    brush->SetColor(on ? D2D1::ColorF(onColor.r * 0.30f, onColor.g * 0.30f, onColor.b * 0.30f, 1.0f) : rgba(kColWell));
     rt->FillRectangle(track, brush);
-    brush->SetColor(on ? onColor : rgba(kColBorderControl));
-    rt->DrawRectangle(track, brush, 1.0f);
 
-    const float knobW = 11.0f;
+    const float knobW = 12.0f;
     const float kx = on ? (track.right - knobW - 2.0f) : (track.left + 2.0f);
     const D2D1_RECT_F knob = {kx, ty + 2.0f, kx + knobW, ty + trackH - 2.0f};
     brush->SetColor(on ? onColor : rgba(0x5A5A5A));
     rt->FillRectangle(knob, brush);
 
     if (!label.empty()) {
-        drawText(rt, fmt, brush, label, {track.right + 7.0f, r.top, r.right, r.bottom}, rgba(kColTextPrimary));
+        drawText(rt, fmt, brush, label, {track.right + 8.0f, r.top, r.right, r.bottom}, rgba(kColTextPrimary));
     }
     if (onClick) {
         clicks.push_back({r, std::move(onClick)});
@@ -1125,18 +1116,16 @@ void drawToggleSwitch(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1SolidC
 void drawCheckbox(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1SolidColorBrush* brush, const D2D1_RECT_F& r,
                   const std::string& label, bool checked, std::vector<ClickTarget>& clicks,
                   std::function<void()> onClick) {
-    const float boxSize = 13.0f;
+    const float boxSize = 14.0f;
     const float by = r.top + ((r.bottom - r.top) - boxSize) * 0.5f;
     const D2D1_RECT_F box = {r.left, by, r.left + boxSize, by + boxSize};
     brush->SetColor(checked ? rgba(kColAccent) : rgba(kColWell));
     rt->FillRectangle(box, brush);
-    brush->SetColor(checked ? rgba(kColAccent) : rgba(kColBorderControl));
-    rt->DrawRectangle(box, brush, 1.0f);
     if (checked) {
         drawText(rt, fmt, brush, "✓", box, rgba(0xFFFFFF), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     if (!label.empty()) {
-        drawText(rt, fmt, brush, label, {box.right + 6.0f, r.top, r.right, r.bottom}, rgba(kColTextPrimary));
+        drawText(rt, fmt, brush, label, {box.right + 7.0f, r.top, r.right, r.bottom}, rgba(kColTextPrimary));
     }
     if (onClick) {
         clicks.push_back({r, std::move(onClick)});
@@ -1166,7 +1155,7 @@ void drawPrecisionMeter(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, cons
     if (drawScaleTicks) {
         for (float tickDb : {-3.0f, -12.0f, -24.0f, -48.0f}) {
             const float ty = r.bottom - h * dbToNorm(tickDb);
-            brush->SetColor(rgba(kColBorderControl, 0.55f));
+            brush->SetColor(rgba(kColBorderControl, 0.50f));
             rt->DrawLine({r.left + 1.0f, ty}, {r.right - 1.0f, ty}, brush, 0.75f);
         }
     }
@@ -1184,9 +1173,6 @@ void drawPrecisionMeter(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, cons
         brush->SetColor(rgba(kColRed));
         rt->FillRectangle({r.left + 1.0f, r.top + 1.0f, r.right - 1.0f, r.top + 3.5f}, brush);
     }
-
-    brush->SetColor(rgba(kColBorderSubtle));
-    rt->DrawRectangle(r, brush, 1.0f);
 }
 
 void drawSeamlessEditWell(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, HWND edit, float l, float t, float w,
@@ -1195,8 +1181,10 @@ void drawSeamlessEditWell(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, HW
     const D2D1_RECT_F r = {l, t, l + w, t + h};
     brush->SetColor(rgba(kColWell));
     rt->FillRectangle(r, brush);
-    brush->SetColor(focused ? rgba(kColAccent) : rgba(kColBorderControl));
-    rt->DrawRectangle(r, brush, focused ? 1.25f : 1.0f);
+    if (focused) {
+        brush->SetColor(rgba(kColAccent));
+        rt->FillRectangle({r.left, r.bottom - 1.5f, r.right, r.bottom}, brush);
+    }
 }
 
 void showSelectionMenu(HWND owner, ID2D1RenderTarget* rt, float dipX, float dipY,
@@ -1407,7 +1395,7 @@ struct MainWindow::Impl {
     HBRUSH editBgBrush = nullptr;
 
     // Main window
-    static constexpr float kTitleBarDipH = 32.0f;
+    static constexpr float kTitleBarDipH = 34.0f;
     HWND hwndMain = nullptr;
     WindowSurface surfMain;
     std::vector<ClickTarget> mainClicks;
@@ -1771,15 +1759,13 @@ struct MainWindow::Impl {
         // 1. Custom Dark Window Title Bar (App Title + Menus + Window Controls)
         // -------------------------------------------------------------------
         const float titleH = kTitleBarDipH;
-        brushMain->SetColor(rgba(kColHeader));
+        brushMain->SetColor(rgba(0x0D0D0D));
         rtMain->FillRectangle({0.0f, 0.0f, winW, titleH}, brushMain.ptr);
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawLine({0.0f, titleH}, {winW, titleH}, brushMain.ptr, 1.0f);
 
         // Minimalist geometric DAW badge icon + native-style window caption text
         {
-            const float ix0 = 10.0f;
-            const float iy0 = 9.0f;
+            const float ix0 = 14.0f;
+            const float iy0 = 10.0f;
             brushMain->SetColor(rgba(kColAccent));
             rtMain->FillRectangle({ix0, iy0 + 5.0f, ix0 + 3.0f, iy0 + 13.0f}, brushMain.ptr);
             rtMain->FillRectangle({ix0 + 4.5f, iy0 + 1.0f, ix0 + 7.5f, iy0 + 13.0f}, brushMain.ptr);
@@ -1787,23 +1773,23 @@ struct MainWindow::Impl {
             rtMain->FillRectangle({ix0 + 9.0f, iy0 + 3.5f, ix0 + 12.0f, iy0 + 13.0f}, brushMain.ptr);
         }
         drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "16ch IR Renderer",
-                 {27.0f, 0.0f, 138.0f, titleH}, rgba(kColTextSecondary));
+                 {32.0f, 0.0f, 146.0f, titleH}, rgba(kColTextSecondary));
 
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawLine({142.0f, 7.0f}, {142.0f, titleH - 7.0f}, brushMain.ptr, 1.0f);
+        brushMain->SetColor(rgba(0x222222));
+        rtMain->DrawLine({150.0f, 9.0f}, {150.0f, titleH - 9.0f}, brushMain.ptr, 1.0f);
 
-        float mx = 148.0f;
+        float mx = 158.0f;
         titleMenuLeftDip = mx;
-        const float menuW = 76.0f;
-        drawMenuItemButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {mx, 3.0f, mx + menuW, titleH - 3.0f},
+        const float menuW = 82.0f;
+        drawMenuItemButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {mx, 4.0f, mx + menuW, titleH - 4.0f},
                            "设备与路由", mainClicks, [this, mx, titleH]() { showDevicesMenu(mx, titleH); },
                            hoverPtMain);
-        mx += menuW + 2.0f;
-        drawMenuItemButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {mx, 3.0f, mx + menuW, titleH - 3.0f},
+        mx += menuW + 4.0f;
+        drawMenuItemButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {mx, 4.0f, mx + menuW, titleH - 4.0f},
                            "会话与测量", mainClicks, [this, mx, titleH]() { showSessionMenu(mx, titleH); },
                            hoverPtMain);
-        mx += menuW + 2.0f;
-        drawMenuItemButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {mx, 3.0f, mx + menuW, titleH - 3.0f},
+        mx += menuW + 4.0f;
+        drawMenuItemButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {mx, 4.0f, mx + menuW, titleH - 4.0f},
                            "工具与设置", mainClicks, [this, mx, titleH]() { showToolsMenu(mx, titleH); },
                            hoverPtMain);
         mx += menuW;
@@ -1859,81 +1845,62 @@ struct MainWindow::Impl {
             rtMain->DrawLine({cx + 4.5f, cy - 4.5f}, {cx - 4.5f, cy + 4.5f}, brushMain.ptr, 1.05f);
         }
 
-        float curY = titleH + 8.0f;
-        const float sidePad = 12.0f;
+        const float sidePad = 20.0f;
         const float contentW = std::max(760.0f, winW - sidePad * 2.0f);
 
-        // Optional slim dismissible alert strip
-        if (!st.lastAlertMessage.empty()) {
-            const D2D1_RECT_F alertRc = {sidePad, curY, sidePad + contentW, curY + 26.0f};
-            brushMain->SetColor(rgba(0x2B1012));
-            rtMain->FillRectangle(alertRc, brushMain.ptr);
-            brushMain->SetColor(rgba(kColRed, 0.70f));
-            rtMain->DrawRectangle(alertRc, brushMain.ptr, 1.0f);
-            drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, st.lastAlertMessage,
-                     {alertRc.left + 10.0f, alertRc.top, alertRc.right - 72.0f, alertRc.bottom}, rgba(0xFFB4B4));
-            drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "点击关闭",
-                     {alertRc.right - 68.0f, alertRc.top, alertRc.right - 8.0f, alertRc.bottom}, rgba(0xFF6B6B),
-                     DWRITE_TEXT_ALIGNMENT_TRAILING);
-            mainClicks.push_back({alertRc, [this]() { controller->clearAlertMessage(); }});
-            curY += 32.0f;
-        }
-
         // -------------------------------------------------------------------
-        // 2. Unified Workstation Toolbar: IR Source + Session + Route Status + Transport
+        // 2. Full-Width Docked Workstation Toolbar (Borderless Tonal Strip)
         // -------------------------------------------------------------------
-        const float irBarH = 38.0f;
-        const D2D1_RECT_F irBarRect = {sidePad, curY, sidePad + contentW, curY + irBarH};
+        const float irBarH = 48.0f;
+        const D2D1_RECT_F irBarRect = {0.0f, titleH, winW, titleH + irBarH};
         brushMain->SetColor(rgba(kColPanel));
         rtMain->FillRectangle(irBarRect, brushMain.ptr);
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawRectangle(irBarRect, brushMain.ptr, 1.0f);
 
-        float ix = irBarRect.left + 10.0f;
-        const float iy = irBarRect.top + 6.0f;
-        const float ih = irBarH - 12.0f;
-        drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "IR 源", {ix, iy, ix + 34.0f, iy + ih},
+        float ix = sidePad;
+        const float iy = irBarRect.top + 10.0f;
+        const float ih = irBarH - 20.0f;
+        drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "IR 源", {ix, iy, ix + 38.0f, iy + ih},
                  rgba(kColTextMuted));
-        ix += 36.0f;
+        ix += 42.0f;
 
         const IRRenderSource sources[3] = {IRRenderSource::CurrentSession, IRRenderSource::AppleMusic,
                                            IRRenderSource::DolbyRenderer};
         const char* sourceShortLabels[3] = {"会话库 IR", "Apple Music", "Dolby Renderer"};
-        const float segW[3] = {76.0f, 84.0f, 102.0f};
+        const float segW[3] = {86.0f, 96.0f, 114.0f};
         for (int i = 0; i < 3; ++i) {
             const bool active = (st.selectedIRSource == sources[i]);
             drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {ix, iy, ix + segW[i], iy + ih},
                        sourceShortLabels[i], true, active, rgba(kColAccent), mainClicks,
                        [this, s = sources[i]]() { controller->selectIRSource(s); }, hoverPtMain, 0.0f,
-                       rgba(kColWell));
-            ix += segW[i] - 1.0f; // flush joined segmented rocker bar
+                       rgba(kColControl));
+            ix += segW[i] + 3.0f;
         }
-        ix += 9.0f;
+        ix += 14.0f;
 
-        // Right-aligned Transport + Route LCD telemetry inside unified toolbar
-        const float stopStartW = 88.0f;
-        const D2D1_RECT_F transportBtn = {irBarRect.right - 8.0f - stopStartW, iy, irBarRect.right - 8.0f, iy + ih};
+        // Right-aligned Transport + Route telemetry
+        const float stopStartW = 104.0f;
+        const D2D1_RECT_F transportBtn = {winW - sidePad - stopStartW, iy, winW - sidePad, iy + ih};
         const bool canStart = controller->canStartRealtime();
         if (st.realtimeIsRunning) {
             drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, transportBtn, "停止渲染", true, true,
-                       rgba(kColRed), mainClicks, [this]() { controller->stopRealtimeRender(); }, hoverPtMain, 1.0f);
+                       rgba(kColRed), mainClicks, [this]() { controller->stopRealtimeRender(); }, hoverPtMain);
         } else {
             drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, transportBtn, "启动渲染", canStart, false,
-                       rgba(kColAccent), mainClicks, [this]() { controller->startRealtimeRender(); }, hoverPtMain, 1.0f,
-                       canStart ? rgba(kColAccentIdle) : rgba(kColPanelSubtle));
+                       rgba(kColAccent), mainClicks, [this]() { controller->startRealtimeRender(); }, hoverPtMain, 0.0f,
+                       canStart ? rgba(kColAccentIdle) : rgba(0x181818));
         }
 
         std::string inName = "未选输入";
         for (const auto& d : st.inputDevices) {
             if (d.uid == st.realtimeInputUID) {
-                inName = compactDeviceLabel(d.name, 14);
+                inName = compactDeviceLabel(d.name, 16);
                 break;
             }
         }
         std::string outName = "未选输出";
         for (const auto& d : st.outputDevices) {
             if (d.uid == st.realtimeOutputUID) {
-                outName = compactDeviceLabel(d.name, 14);
+                outName = compactDeviceLabel(d.name, 16);
                 break;
             }
         }
@@ -1942,15 +1909,12 @@ struct MainWindow::Impl {
             srLabel += " · XRUN " + std::to_string(st.realtimeDiagnostics.outputUnderrunCount);
         }
         const std::string routeText = inName + "  →  " + outName + (srLabel.empty() ? "" : ("  ·  " + srLabel));
-        const float routeW = std::clamp(contentW * 0.25f, 175.0f, 290.0f);
-        const D2D1_RECT_F routeRect = {transportBtn.left - 8.0f - routeW, iy, transportBtn.left - 8.0f, iy + ih};
+        const float routeW = std::clamp(contentW * 0.25f, 200.0f, 320.0f);
+        const D2D1_RECT_F routeRect = {transportBtn.left - 12.0f - routeW, iy, transportBtn.left - 12.0f, iy + ih};
         {
             const bool routeHovered = pointInRect(hoverPtMain.x, hoverPtMain.y, routeRect);
             brushMain->SetColor(routeHovered ? rgba(kColControl) : rgba(kColWell));
             rtMain->FillRectangle(routeRect, brushMain.ptr);
-            brushMain->SetColor(rgba(st.realtimeIsRunning ? kColGreen : kColBorderControl,
-                                     st.realtimeIsRunning ? 0.65f : 0.9f));
-            rtMain->DrawRectangle(routeRect, brushMain.ptr, 1.0f);
 
             const D2D1_COLOR_F dotCol =
                 st.realtimeDiagnostics.outputUnderrunCount > 0
@@ -1958,10 +1922,10 @@ struct MainWindow::Impl {
                     : (st.realtimeIsRunning ? rgba(kColGreen) : rgba(kColTextMuted));
             brushMain->SetColor(dotCol);
             const float ledC = (iy + (iy + ih)) * 0.5f;
-            rtMain->FillRectangle({routeRect.left + 8.0f, ledC - 2.5f, routeRect.left + 13.0f, ledC + 2.5f},
+            rtMain->FillRectangle({routeRect.left + 10.0f, ledC - 2.5f, routeRect.left + 15.0f, ledC + 2.5f},
                                   brushMain.ptr);
             drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, routeText,
-                     {routeRect.left + 18.0f, routeRect.top, routeRect.right - 6.0f, routeRect.bottom},
+                     {routeRect.left + 22.0f, routeRect.top, routeRect.right - 8.0f, routeRect.bottom},
                      rgba(kColTextSecondary));
             mainClicks.push_back(
                 {routeRect, [this, routeRect]() { showDevicesMenu(routeRect.left, routeRect.bottom + 2.0f); }});
@@ -1978,7 +1942,7 @@ struct MainWindow::Impl {
             }
         }
         const bool sessEnabled = (st.selectedIRSource == IRRenderSource::CurrentSession) && !sessLabels.empty();
-        const float sessDropRight = std::max(ix + 110.0f, routeRect.left - 8.0f);
+        const float sessDropRight = std::min(ix + 340.0f, std::max(ix + 130.0f, routeRect.left - 14.0f));
         drawDropdownButton(rtMain.ptr, d2d.fontBody.ptr, brushMain.ptr, {ix, iy, sessDropRight, iy + ih}, curSessLabel,
                            sessEnabled, mainClicks,
                            [this, ix, iy, ih, sessLabels, curSessIdx, st]() {
@@ -1993,55 +1957,64 @@ struct MainWindow::Impl {
                            },
                            hoverPtMain);
 
-        curY += irBarH + 8.0f;
+        float curY = irBarRect.bottom + 18.0f;
+
+        // Optional slim dismissible alert strip
+        if (!st.lastAlertMessage.empty()) {
+            const D2D1_RECT_F alertRc = {sidePad, curY, sidePad + contentW, curY + 28.0f};
+            brushMain->SetColor(rgba(0x2A1012));
+            rtMain->FillRectangle(alertRc, brushMain.ptr);
+            brushMain->SetColor(rgba(kColRed));
+            rtMain->FillRectangle({alertRc.left, alertRc.top, alertRc.left + 3.0f, alertRc.bottom}, brushMain.ptr);
+            drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, st.lastAlertMessage,
+                     {alertRc.left + 12.0f, alertRc.top, alertRc.right - 74.0f, alertRc.bottom}, rgba(0xFFB4B4));
+            drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "点击关闭",
+                     {alertRc.right - 70.0f, alertRc.top, alertRc.right - 10.0f, alertRc.bottom}, rgba(0xFF6B6B),
+                     DWRITE_TEXT_ALIGNMENT_TRAILING);
+            mainClicks.push_back({alertRc, [this]() { controller->clearAlertMessage(); }});
+            curY += 38.0f;
+        }
 
         // -------------------------------------------------------------------
         // 3. Main Split Workspace: Left 9.1.6 Spatial Matrix | Right Head Tracker
         // -------------------------------------------------------------------
-        const float workH = std::max(360.0f, winH - curY - 10.0f);
-        const float gapW = 8.0f;
-        const float rightW = std::clamp(contentW * 0.36f, 330.0f, 430.0f);
+        const float workH = std::max(380.0f, winH - curY - 20.0f);
+        const float gapW = 16.0f;
+        const float rightW = std::clamp(contentW * 0.36f, 360.0f, 460.0f);
         const float leftW = contentW - rightW - gapW;
 
         const D2D1_RECT_F monPanel = {sidePad, curY, sidePad + leftW, curY + workH};
         const D2D1_RECT_F htPanel = {monPanel.right + gapW, curY, sidePad + contentW, curY + workH};
 
-        // --- Left Panel: 9.1.6 Spatial Monitor & Master ---
+        // --- Left Panel: 9.1.6 Spatial Monitor & Master (borderless tonal pane) ---
         brushMain->SetColor(rgba(kColPanel));
         rtMain->FillRectangle(monPanel, brushMain.ptr);
 
-        const float monHeaderH = 30.0f;
-        brushMain->SetColor(rgba(0x1A1A1A));
+        const float monHeaderH = 36.0f;
+        brushMain->SetColor(rgba(0x181818));
         rtMain->FillRectangle({monPanel.left, monPanel.top, monPanel.right, monPanel.top + monHeaderH}, brushMain.ptr);
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawRectangle(monPanel, brushMain.ptr, 1.0f);
 
         drawText(rtMain.ptr, d2d.fontHeading.ptr, brushMain.ptr, "9.1.6 监听矩阵",
-                 {monPanel.left + 12.0f, monPanel.top, monPanel.left + 150.0f, monPanel.top + monHeaderH},
+                 {monPanel.left + 18.0f, monPanel.top, monPanel.left + 150.0f, monPanel.top + monHeaderH},
                  rgba(kColTextPrimary));
         drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr,
                  st.realtimeIsRunning ? "SIGNAL LIVE" : "STANDBY",
-                 {monPanel.left + 128.0f, monPanel.top, monPanel.left + 240.0f, monPanel.top + monHeaderH},
+                 {monPanel.left + 136.0f, monPanel.top, monPanel.left + 250.0f, monPanel.top + monHeaderH},
                  st.realtimeIsRunning ? rgba(kColGreen) : rgba(kColTextMuted));
 
-        const D2D1_RECT_F resetBtn = {monPanel.right - 88.0f, monPanel.top + 4.0f, monPanel.right - 10.0f,
-                                      monPanel.top + monHeaderH - 4.0f};
+        const D2D1_RECT_F resetBtn = {monPanel.right - 98.0f, monPanel.top + 6.0f, monPanel.right - 14.0f,
+                                      monPanel.top + monHeaderH - 6.0f};
         const std::string engBadge =
             "BLK " + st.realtimeBlockSize + " · TRIM " + st.realtimeOutputTrimDB + "dB";
         drawText(rtMain.ptr, d2d.fontMono.ptr, brushMain.ptr, engBadge,
-                 {monPanel.left + 210.0f, monPanel.top, resetBtn.left - 12.0f, monPanel.top + monHeaderH},
+                 {monPanel.left + 220.0f, monPanel.top, resetBtn.left - 14.0f, monPanel.top + monHeaderH},
                  rgba(kColTextMuted), DWRITE_TEXT_ALIGNMENT_TRAILING);
         drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, resetBtn, "清除 S / M", true, false,
-                   rgba(kColAccent), mainClicks, [this]() { controller->resetMonitorChannels(); }, hoverPtMain, 0.0f,
-                   rgba(kColWell));
-
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawLine({monPanel.left, monPanel.top + monHeaderH}, {monPanel.right, monPanel.top + monHeaderH},
-                         brushMain.ptr, 1.0f);
+                   rgba(kColAccent), mainClicks, [this]() { controller->resetMonitorChannels(); }, hoverPtMain);
 
         // Master Rail inside right edge of Left Panel
-        const float masterRailW = 128.0f;
-        const float gridPad = 12.0f;
+        const float masterRailW = 144.0f;
+        const float gridPad = 18.0f;
         const D2D1_RECT_F gridArea = {monPanel.left + gridPad, monPanel.top + monHeaderH + gridPad,
                                       monPanel.right - masterRailW - gridPad * 1.5f, monPanel.bottom - gridPad};
         const D2D1_RECT_F masterArea = {monPanel.right - masterRailW - gridPad * 0.5f,
@@ -2049,13 +2022,13 @@ struct MainWindow::Impl {
                                         monPanel.bottom - gridPad};
 
         // Subtle vertical divider before Master Rail
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawLine({masterArea.left - 8.0f, monPanel.top + monHeaderH + 10.0f},
-                         {masterArea.left - 8.0f, monPanel.bottom - 10.0f}, brushMain.ptr, 1.0f);
+        brushMain->SetColor(rgba(0x222222));
+        rtMain->DrawLine({masterArea.left - 12.0f, monPanel.top + monHeaderH + 14.0f},
+                         {masterArea.left - 12.0f, monPanel.bottom - 14.0f}, brushMain.ptr, 1.0f);
 
-        // Responsive 4x5 spatial grid
-        const float colGap = 10.0f;
-        const float rowGap = 10.0f;
+        // Spacious 4x5 spatial grid
+        const float colGap = 14.0f;
+        const float rowGap = 14.0f;
         const float tileW = std::max(64.0f, ((gridArea.right - gridArea.left) - colGap * 4.0f) / 5.0f);
         const float tileH = std::max(58.0f, ((gridArea.bottom - gridArea.top) - rowGap * 3.0f) / 4.0f);
 
@@ -2097,7 +2070,7 @@ struct MainWindow::Impl {
                 const MeterChannelState& meter = inputMeters[static_cast<size_t>(slot)];
                 const bool heightCh = isHeightChannel(slot);
 
-                brushMain->SetColor(heightCh ? rgba(0x1C1C1C) : rgba(kColPanelSubtle));
+                brushMain->SetColor(heightCh ? rgba(0x212121) : rgba(0x1B1B1B));
                 rtMain->FillRectangle(tr, brushMain.ptr);
 
                 // Top crisp console accent bar for Solo / Mute / Height layer
@@ -2105,42 +2078,41 @@ struct MainWindow::Impl {
                     brushMain->SetColor(soloed ? rgba(kColAmber) : (muted ? rgba(kColRed) : rgba(0x285B88)));
                     rtMain->FillRectangle({tr.left, tr.top, tr.right, tr.top + 2.0f}, brushMain.ptr);
                 }
-
-                const D2D1_COLOR_F borderCol =
-                    soloed ? rgba(kColAmber) : (muted ? rgba(kColRed) : rgba(kColBorderControl, 0.72f));
-                brushMain->SetColor(borderCol);
-                rtMain->DrawRectangle(tr, brushMain.ptr, (soloed || muted) ? 1.5f : 1.0f);
+                if (soloed || muted) {
+                    brushMain->SetColor(soloed ? rgba(kColAmber) : rgba(kColRed));
+                    rtMain->DrawRectangle(tr, brushMain.ptr, 1.5f);
+                }
 
                 // Left precision meter bar
-                const D2D1_RECT_F meterRc = {tx + 6.0f, ty + 7.0f, tx + 13.0f, ty + tileH - 7.0f};
+                const D2D1_RECT_F meterRc = {tx + 8.0f, ty + 9.0f, tx + 15.0f, ty + tileH - 9.0f};
                 drawPrecisionMeter(rtMain.ptr, brushMain.ptr, meterRc, meter, false);
 
                 // Content area to right of meter
-                const float ix = tx + 18.0f;
-                const float ir = tx + tileW - 6.0f;
+                const float ix = tx + 21.0f;
+                const float ir = tx + tileW - 8.0f;
 
                 char chTitle[24];
                 std::snprintf(chTitle, sizeof(chTitle), "%s", kSpeakerNames[slot]);
-                drawText(rtMain.ptr, d2d.fontBody.ptr, brushMain.ptr, chTitle, {ix, ty + 5.0f, ir - 18.0f, ty + 21.0f},
+                drawText(rtMain.ptr, d2d.fontBody.ptr, brushMain.ptr, chTitle, {ix, ty + 7.0f, ir - 20.0f, ty + 23.0f},
                          rgba(kColTextPrimary));
 
                 char chNum[12];
                 std::snprintf(chNum, sizeof(chNum), heightCh ? "T%d" : "%02d", slot + 1);
-                drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, chNum, {ir - 22.0f, ty + 6.0f, ir, ty + 20.0f},
+                drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, chNum, {ir - 24.0f, ty + 8.0f, ir, ty + 22.0f},
                          heightCh ? rgba(kColAccent, 0.85f) : rgba(kColTextMuted), DWRITE_TEXT_ALIGNMENT_TRAILING);
 
                 drawText(rtMain.ptr, d2d.fontMono.ptr, brushMain.ptr, formatDbText(meter.displayPeak),
-                         {ix, ty + 21.0f, ir, ty + 36.0f}, rgba(kColTextSecondary));
+                         {ix, ty + 25.0f, ir, ty + 41.0f}, rgba(kColTextSecondary));
 
-                const float btnY = ty + tileH - 21.0f;
-                const float btnH = 16.0f;
-                const float halfW = std::max(18.0f, (ir - ix - 2.0f) * 0.5f);
+                const float btnY = ty + tileH - 25.0f;
+                const float btnH = 17.0f;
+                const float halfW = std::max(18.0f, (ir - ix - 3.0f) * 0.5f);
                 drawButton(rtMain.ptr, d2d.fontCenterSmall.ptr, brushMain.ptr, {ix, btnY, ix + halfW, btnY + btnH},
                            "S", true, soloed, rgba(kColAmber), mainClicks,
-                           [this, slot]() { controller->toggleMonitorSolo(slot); }, hoverPtMain, 0.0f, rgba(kColWell));
+                           [this, slot]() { controller->toggleMonitorSolo(slot); }, hoverPtMain, 0.0f, rgba(0x111111));
                 drawButton(rtMain.ptr, d2d.fontCenterSmall.ptr, brushMain.ptr,
-                           {ix + halfW + 2.0f, btnY, ir, btnY + btnH}, "M", true, muted, rgba(kColRed), mainClicks,
-                           [this, slot]() { controller->toggleMonitorMute(slot); }, hoverPtMain, 0.0f, rgba(kColWell));
+                           {ix + halfW + 3.0f, btnY, ir, btnY + btnH}, "M", true, muted, rgba(kColRed), mainClicks,
+                           [this, slot]() { controller->toggleMonitorMute(slot); }, hoverPtMain, 0.0f, rgba(0x111111));
             }
         }
 
@@ -2187,59 +2159,50 @@ struct MainWindow::Impl {
                      {rx, ry, rr, ry + 16.0f}, rgba(kColTextPrimary));
             ry += 20.0f;
 
-            const float mw = (rr - rx - 4.0f) * 0.5f;
-            drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {rx, ry, rx + mw, ry + 24.0f}, "MUTE", true,
+            const float mw = (rr - rx - 6.0f) * 0.5f;
+            drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {rx, ry, rx + mw, ry + 26.0f}, "MUTE", true,
                        st.monitorMasterMuted, rgba(kColRed), mainClicks,
-                       [this, st]() { controller->setMonitorMasterMuted(!st.monitorMasterMuted); }, hoverPtMain, 0.0f,
-                       rgba(kColWell));
-            drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {rx + mw + 4.0f, ry, rr, ry + 24.0f}, "DIM",
+                       [this, st]() { controller->setMonitorMasterMuted(!st.monitorMasterMuted); }, hoverPtMain);
+            drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {rx + mw + 6.0f, ry, rr, ry + 26.0f}, "DIM",
                        true, st.monitorDimEnabled, rgba(kColAmber), mainClicks,
-                       [this, st]() { controller->setMonitorDimEnabled(!st.monitorDimEnabled); }, hoverPtMain, 0.0f,
-                       rgba(kColWell));
-            ry += 32.0f;
+                       [this, st]() { controller->setMonitorDimEnabled(!st.monitorDimEnabled); }, hoverPtMain);
+            ry += 36.0f;
 
-            drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, "SOLO GROUPS", {rx, ry, rr - 34.0f, ry + 16.0f},
+            drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, "SOLO GROUPS", {rx, ry, rr - 36.0f, ry + 18.0f},
                      rgba(kColTextMuted));
-            drawButton(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, {rr - 32.0f, ry, rr, ry + 16.0f}, "编辑", true,
-                       false, rgba(kColAccent), mainClicks, [this]() { openSoloGroupWindow(); }, hoverPtMain, 0.0f,
-                       rgba(kColPanelSubtle));
-            ry += 20.0f;
+            drawButton(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, {rr - 34.0f, ry, rr, ry + 18.0f}, "编辑", true,
+                       false, rgba(kColAccent), mainClicks, [this]() { openSoloGroupWindow(); }, hoverPtMain);
+            ry += 22.0f;
 
-            const float gw = ((rr - rx) - 4.0f) / 3.0f;
+            const float gw = ((rr - rx) - 6.0f) / 3.0f;
             const char* gLabels[3] = {"A", "B", "C"};
             for (int g = 0; g < 3; ++g) {
-                const float gx = rx + static_cast<float>(g) * (gw + 2.0f);
-                drawButton(rtMain.ptr, d2d.fontCenterSmall.ptr, brushMain.ptr, {gx, ry, gx + gw, ry + 24.0f},
+                const float gx = rx + static_cast<float>(g) * (gw + 3.0f);
+                drawButton(rtMain.ptr, d2d.fontCenterSmall.ptr, brushMain.ptr, {gx, ry, gx + gw, ry + 25.0f},
                            gLabels[g], true, controller->monitorSoloGroupIsActive(g), rgba(kColAmber), mainClicks,
-                           [this, g]() { controller->applyMonitorSoloGroup(g); }, hoverPtMain, 0.0f, rgba(kColWell));
+                           [this, g]() { controller->applyMonitorSoloGroup(g); }, hoverPtMain);
             }
         }
 
-        // --- Right Panel: Clean 3D Head Tracking & OSC ---
+        // --- Right Panel: Clean 3D Head Tracking & OSC (borderless tonal pane) ---
         brushMain->SetColor(rgba(kColPanel));
         rtMain->FillRectangle(htPanel, brushMain.ptr);
-        brushMain->SetColor(rgba(0x1A1A1A));
+        brushMain->SetColor(rgba(0x181818));
         rtMain->FillRectangle({htPanel.left, htPanel.top, htPanel.right, htPanel.top + monHeaderH}, brushMain.ptr);
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawRectangle(htPanel, brushMain.ptr, 1.0f);
 
         drawText(rtMain.ptr, d2d.fontHeading.ptr, brushMain.ptr, "头部追踪",
-                 {htPanel.left + 12.0f, htPanel.top, htPanel.left + 140.0f, htPanel.top + monHeaderH},
+                 {htPanel.left + 18.0f, htPanel.top, htPanel.left + 150.0f, htPanel.top + monHeaderH},
                  rgba(kColTextPrimary));
         const std::string oscBadge =
             st.headTrackingOSCEnabled ? ("OSC :" + st.headTrackingOSCPort) : "OSC STANDBY";
         drawText(rtMain.ptr, d2d.fontMono.ptr, brushMain.ptr, oscBadge,
-                 {htPanel.left + 120.0f, htPanel.top, htPanel.right - 12.0f, htPanel.top + monHeaderH},
+                 {htPanel.left + 130.0f, htPanel.top, htPanel.right - 18.0f, htPanel.top + monHeaderH},
                  st.headTrackingOSCEnabled ? rgba(kColGreen) : rgba(kColTextMuted), DWRITE_TEXT_ALIGNMENT_TRAILING);
 
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawLine({htPanel.left, htPanel.top + monHeaderH}, {htPanel.right, htPanel.top + monHeaderH},
-                         brushMain.ptr, 1.0f);
-
-        const float htPad = 10.0f;
-        const float ctrlH = showHeadTrackingDebug ? 124.0f : 90.0f;
+        const float htPad = 18.0f;
+        const float ctrlH = showHeadTrackingDebug ? 132.0f : 94.0f;
         const float vpTop = htPanel.top + monHeaderH + htPad;
-        const float vpBottom = std::max(vpTop + 140.0f, htPanel.bottom - ctrlH - htPad);
+        const float vpBottom = std::max(vpTop + 160.0f, htPanel.bottom - ctrlH - htPad);
         headViewportRect = {htPanel.left + htPad, vpTop, htPanel.right - htPad, vpBottom};
 
         double yaw = 0.0, pitch = 0.0, roll = 0.0;
@@ -2256,69 +2219,66 @@ struct MainWindow::Impl {
 
         headMesh.render(d2d.factory.ptr, rtMain.ptr, brushMain.ptr, d2d.fontMicro.ptr, headViewportRect, yaw, pitch,
                         roll, st.headTrackingEnabled, orbitYaw, orbitPitch, speakerVis);
-        brushMain->SetColor(rgba(kColBorderSubtle));
-        rtMain->DrawRectangle(headViewportRect, brushMain.ptr, 1.0f);
 
         // Understated Dolby-style corner HUD overlays inside 3D room viewport
         drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr,
                  st.headTrackingEnabled ? "9.1.6 ROOM · LIVE" : "9.1.6 ROOM · BYPASS",
-                 {headViewportRect.left + 10.0f, headViewportRect.top + 6.0f, headViewportRect.left + 150.0f,
-                  headViewportRect.top + 20.0f},
+                 {headViewportRect.left + 12.0f, headViewportRect.top + 8.0f, headViewportRect.left + 160.0f,
+                  headViewportRect.top + 22.0f},
                  st.headTrackingEnabled ? rgba(kColAccent) : rgba(kColTextMuted));
         drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, "拖拽视角 · 双击复位",
-                 {headViewportRect.right - 130.0f, headViewportRect.top + 6.0f, headViewportRect.right - 10.0f,
-                  headViewportRect.top + 20.0f},
+                 {headViewportRect.right - 134.0f, headViewportRect.top + 8.0f, headViewportRect.right - 12.0f,
+                  headViewportRect.top + 22.0f},
                  rgba(kColTextMuted), DWRITE_TEXT_ALIGNMENT_TRAILING);
 
         char yprBuf[96];
         std::snprintf(yprBuf, sizeof(yprBuf), "YAW %+6.1f°   PITCH %+6.1f°   ROLL %+6.1f°", yaw, pitch, roll);
         drawText(rtMain.ptr, d2d.fontMono.ptr, brushMain.ptr, yprBuf,
-                 {headViewportRect.left + 10.0f, headViewportRect.bottom - 22.0f, headViewportRect.right - 10.0f,
-                  headViewportRect.bottom - 5.0f},
+                 {headViewportRect.left + 12.0f, headViewportRect.bottom - 24.0f, headViewportRect.right - 12.0f,
+                  headViewportRect.bottom - 6.0f},
                  st.headTrackingEnabled ? rgba(kColTextPrimary, 0.92f) : rgba(kColTextSecondary));
 
-        // Compact tracking controls below viewport
-        float hy = headViewportRect.bottom + 10.0f;
+        // Spacious tracking controls below viewport
+        float hy = headViewportRect.bottom + 14.0f;
         const float hx = htPanel.left + htPad;
         const float hr = htPanel.right - htPad;
 
-        drawToggleSwitch(rtMain.ptr, d2d.fontBody.ptr, brushMain.ptr, {hx, hy, hx + 126.0f, hy + 24.0f},
+        drawToggleSwitch(rtMain.ptr, d2d.fontBody.ptr, brushMain.ptr, {hx, hy, hx + 124.0f, hy + 26.0f},
                          "声场旋转", st.headTrackingEnabled, rgba(kColAccent), mainClicks,
                          [this, st]() { controller->setHeadTrackingEnabled(!st.headTrackingEnabled); });
 
-        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hr - 66.0f, hy, hr, hy + 24.0f}, "归零 (Z)", true,
-                   false, rgba(kColAccent), mainClicks, [this]() { controller->zeroHeadTracking(); }, hoverPtMain, 1.0f,
-                   rgba(kColWell));
+        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hr - 72.0f, hy, hr, hy + 26.0f}, "归零 (Z)", true,
+                   false, rgba(kColAccent), mainClicks, [this]() { controller->zeroHeadTracking(); }, hoverPtMain);
 
-        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hx + 122.0f, hy, hr - 72.0f, hy + 24.0f},
+        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hx + 126.0f, hy, hr - 80.0f, hy + 26.0f},
                    st.headTrackingOSCEnabled ? "停止 OSC" : "监听 OSC", true, st.headTrackingOSCEnabled,
                    rgba(kColAccent), mainClicks,
                    [this, st]() {
                        if (st.headTrackingOSCEnabled) controller->stopHeadTrackingOSC();
                        else controller->startHeadTrackingOSC();
                    },
-                   hoverPtMain, 1.0f, rgba(kColWell));
+                   hoverPtMain);
 
-        hy += 30.0f;
-        drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "OSC 端口", {hx, hy, hx + 56.0f, hy + 22.0f},
+        hy += 34.0f;
+        drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "OSC 端口", {hx, hy, hx + 58.0f, hy + 24.0f},
                  rgba(kColTextSecondary));
-        drawSeamlessEditWell(rtMain.ptr, brushMain.ptr, editOSCPort, hx + 58.0f, hy, 64.0f, 22.0f);
-        positionEditInsideWell(editOSCPort, scale, hx + 58.0f, hy, 64.0f, 22.0f, true);
-        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hx + 128.0f, hy, hx + 198.0f, hy + 22.0f},
+        drawSeamlessEditWell(rtMain.ptr, brushMain.ptr, editOSCPort, hx + 60.0f, hy, 68.0f, 24.0f);
+        positionEditInsideWell(editOSCPort, scale, hx + 60.0f, hy, 68.0f, 24.0f, true);
+        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hx + 136.0f, hy, hx + 208.0f, hy + 24.0f},
                    st.headTrackingOSCEnabled ? "重连端口" : "应用端口", true, false, rgba(kColAccent), mainClicks,
                    [this]() { controller->setHeadTrackingOSCPort(getWindowTextUtf8(editOSCPort), true); }, hoverPtMain,
-                   1.0f, rgba(kColAccentIdle));
+                   0.0f, rgba(kColAccentIdle));
 
-        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hr - 88.0f, hy, hr, hy + 22.0f},
+        drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hr - 92.0f, hy, hr, hy + 24.0f},
                    std::string(showHeadTrackingDebug ? "▾ " : "▸ ") + "手动角度", true, false, rgba(kColAccent),
                    mainClicks,
                    [this]() {
                        showHeadTrackingDebug = !showHeadTrackingDebug;
                        invalidateAll();
                    },
-                   hoverPtMain, 1.0f, rgba(kColPanelSubtle));
+                   hoverPtMain);
 
-        hy += 28.0f;
+        hy += 32.0f;
         if (showHeadTrackingDebug) {
             const float boxW = std::max(42.0f, ((hr - hx) - 126.0f) / 3.0f);
             float dx = hx;
@@ -2367,8 +2327,6 @@ struct MainWindow::Impl {
         const D2D1_RECT_F box = {pad, y, winW - pad, y + 292.0f};
         brushMeas->SetColor(rgba(kColPanel));
         rtMeas->FillRectangle(box, brushMeas.ptr);
-        brushMeas->SetColor(rgba(kColBorderSubtle));
-        rtMeas->DrawRectangle(box, brushMeas.ptr, 1.0f);
 
         const float lx = pad + 14.0f;
         float ry = y + 14.0f;
@@ -2473,20 +2431,18 @@ struct MainWindow::Impl {
         const bool busy = st.isGeneratingMeasurement || st.isMeasuring;
         drawButton(rtMeas.ptr, d2d.fontSmall.ptr, brushMeas.ptr, {lx, ry, lx + 110.0f, ry + 26.0f}, "生成测试会话",
                    !busy, false, rgba(kColAccent), measClicks, [this]() { controller->generateMeasurementSession(); },
-                   hoverPtMeas, 1.0f, rgba(kColWell));
+                   hoverPtMeas);
         drawButton(rtMeas.ptr, d2d.fontSmall.ptr, brushMeas.ptr, {lx + 118.0f, ry, lx + 210.0f, ry + 26.0f},
                    "开始测试", !busy, false, rgba(kColAccent), measClicks, [this]() { controller->startMeasurement(); },
-                   hoverPtMeas, 1.0f, rgba(kColAccentIdle));
+                   hoverPtMeas, 0.0f, rgba(kColAccentIdle));
         drawButton(rtMeas.ptr, d2d.fontSmall.ptr, brushMeas.ptr, {lx + 218.0f, ry, lx + 398.0f, ry + 26.0f},
                    "从当前所选会话重提取 IR", !busy, false, rgba(kColAccent), measClicks,
-                   [this]() { controller->extractExistingRecording(); }, hoverPtMeas, 1.0f, rgba(kColWell));
+                   [this]() { controller->extractExistingRecording(); }, hoverPtMeas);
 
         ry += 36.0f;
         const D2D1_RECT_F progBg = {lx, ry, winW - pad - 14.0f, ry + 6.0f};
         brushMeas->SetColor(rgba(kColWell));
         rtMeas->FillRectangle(progBg, brushMeas.ptr);
-        brushMeas->SetColor(rgba(kColBorderSubtle));
-        rtMeas->DrawRectangle(progBg, brushMeas.ptr, 1.0f);
         const float progW =
             (progBg.right - progBg.left) * static_cast<float>(std::clamp(st.measurementProgress, 0.0, 1.0));
         if (progW > 0.5f) {
@@ -2522,14 +2478,12 @@ struct MainWindow::Impl {
                  {pad, y, pad + 200.0f, y + 24.0f}, rgba(kColTextPrimary));
         drawButton(rtSolo.ptr, d2d.fontSmall.ptr, brushSolo.ptr, {winW - pad - 82.0f, y, winW - pad, y + 24.0f},
                    "恢复默认", true, false, rgba(kColAccent), soloClicks,
-                   [this]() { controller->resetSoloGroupsToDefaults(); }, hoverPtSolo, 1.0f, rgba(kColWell));
+                   [this]() { controller->resetSoloGroupsToDefaults(); }, hoverPtSolo);
         y += 30.0f;
 
         const D2D1_RECT_F card = {pad, y, winW - pad, y + 382.0f};
         brushSolo->SetColor(rgba(kColPanel));
         rtSolo->FillRectangle(card, brushSolo.ptr);
-        brushSolo->SetColor(rgba(kColBorderSubtle));
-        rtSolo->DrawRectangle(card, brushSolo.ptr, 1.0f);
 
         y += 8.0f;
         drawText(rtSolo.ptr, d2d.fontSmall.ptr, brushSolo.ptr, "通道", {pad + 14.0f, y, pad + 110.0f, y + 20.0f},
@@ -2591,8 +2545,6 @@ struct MainWindow::Impl {
         const D2D1_RECT_F g0 = {pad, y, winW - pad, y + 60.0f};
         brushSettings->SetColor(rgba(kColPanel));
         rtSettings->FillRectangle(g0, brushSettings.ptr);
-        brushSettings->SetColor(rgba(kColBorderSubtle));
-        rtSettings->DrawRectangle(g0, brushSettings.ptr, 1.0f);
 
         drawText(rtSettings.ptr, d2d.fontSmall.ptr, brushSettings.ptr, "IR 会话库目录",
                  {g0.left + 12.0f, g0.top + 6.0f, g0.right - 12.0f, g0.top + 22.0f}, rgba(kColTextSecondary));
@@ -2607,16 +2559,14 @@ struct MainWindow::Impl {
                        const std::string dir = browseForFolder(hwndSettings, L"选择 IR 会话库目录");
                        if (!dir.empty()) controller->setSessionLibraryDirectory(dir);
                    },
-                   hoverPtSettings, 1.0f, rgba(kColWell));
+                   hoverPtSettings);
 
-        y = g0.bottom + 10.0f;
+        y = g0.bottom + 12.0f;
 
         // Section 2: 实时渲染参数
         const D2D1_RECT_F g1 = {pad, y, winW - pad, y + 114.0f};
         brushSettings->SetColor(rgba(kColPanel));
         rtSettings->FillRectangle(g1, brushSettings.ptr);
-        brushSettings->SetColor(rgba(kColBorderSubtle));
-        rtSettings->DrawRectangle(g1, brushSettings.ptr, 1.0f);
         drawText(rtSettings.ptr, d2d.fontSmall.ptr, brushSettings.ptr, "实时渲染参数（下次启动渲染时生效）",
                  {g1.left + 12.0f, g1.top + 6.0f, g1.right - 12.0f, g1.top + 22.0f}, rgba(kColTextSecondary));
 
@@ -2637,8 +2587,8 @@ struct MainWindow::Impl {
                            controller->setRealtimeAdvancedParams(blk, cur.realtimeOutputTrimDB,
                                                                  cur.realtimePrefillBlocks);
                        },
-                       hoverPtSettings, 0.0f, rgba(kColWell));
-            bx += 50.0f;
+                       hoverPtSettings);
+            bx += 52.0f;
         }
 
         gy += 28.0f;
@@ -2652,14 +2602,12 @@ struct MainWindow::Impl {
         drawSeamlessEditWell(rtSettings.ptr, brushSettings.ptr, editSetPrefill, g1.left + 268.0f, gy, 74.0f, 22.0f);
         positionEditInsideWell(editSetPrefill, scale, g1.left + 268.0f, gy, 74.0f, 22.0f, true);
 
-        y = g1.bottom + 10.0f;
+        y = g1.bottom + 12.0f;
 
         // Section 3: 测量默认参数
         const D2D1_RECT_F g2 = {pad, y, winW - pad, y + 66.0f};
         brushSettings->SetColor(rgba(kColPanel));
         rtSettings->FillRectangle(g2, brushSettings.ptr);
-        brushSettings->SetColor(rgba(kColBorderSubtle));
-        rtSettings->DrawRectangle(g2, brushSettings.ptr, 1.0f);
         drawText(rtSettings.ptr, d2d.fontSmall.ptr, brushSettings.ptr, "测量默认参数",
                  {g2.left + 12.0f, g2.top + 6.0f, g2.right - 12.0f, g2.top + 22.0f}, rgba(kColTextSecondary));
 
@@ -2707,8 +2655,6 @@ struct MainWindow::Impl {
         const D2D1_RECT_F card = {pad, y, winW - pad, y + 158.0f};
         brushOffline->SetColor(rgba(kColPanel));
         rtOffline->FillRectangle(card, brushOffline.ptr);
-        brushOffline->SetColor(rgba(kColBorderSubtle));
-        rtOffline->DrawRectangle(card, brushOffline.ptr, 1.0f);
 
         const float lx = card.left + 14.0f;
         const float fx = lx + 78.0f;
@@ -2726,7 +2672,7 @@ struct MainWindow::Impl {
                        const std::string p = browseForWavFile(hwndOffline);
                        if (!p.empty()) controller->setSourceFilePath(p);
                    },
-                   hoverPtOffline, 1.0f, rgba(kColWell));
+                   hoverPtOffline);
 
         oy += 30.0f;
         drawText(rtOffline.ptr, d2d.fontSmall.ptr, brushOffline.ptr, "输出路径", {lx, oy, fx, oy + 22.0f},
@@ -2738,8 +2684,8 @@ struct MainWindow::Impl {
         const bool canRender = controller->canRenderOffline();
         drawButton(rtOffline.ptr, d2d.fontSmall.ptr, brushOffline.ptr, {lx, oy, lx + 116.0f, oy + 26.0f},
                    "渲染双耳 WAV", canRender, false, rgba(kColAccent), offlineClicks,
-                   [this]() { controller->renderBinaural(); }, hoverPtOffline, 1.0f,
-                   canRender ? rgba(kColAccentIdle) : rgba(kColPanelSubtle));
+                   [this]() { controller->renderBinaural(); }, hoverPtOffline, 0.0f,
+                   canRender ? rgba(kColAccentIdle) : rgba(0x181818));
         drawButton(rtOffline.ptr, d2d.fontSmall.ptr, brushOffline.ptr, {lx + 124.0f, oy, lx + 286.0f, oy + 26.0f},
                    st.isPlayingRendered ? "停止回放" : "用主输出设备回放", true, st.isPlayingRendered, rgba(kColGreen),
                    offlineClicks,
@@ -2747,14 +2693,12 @@ struct MainWindow::Impl {
                        if (st.isPlayingRendered) controller->stopRenderedPlayback();
                        else controller->playRendered();
                    },
-                   hoverPtOffline, 1.0f, rgba(kColWell));
+                   hoverPtOffline);
 
         oy += 36.0f;
         const D2D1_RECT_F progBg = {lx, oy, card.right - 14.0f, oy + 6.0f};
         brushOffline->SetColor(rgba(kColWell));
         rtOffline->FillRectangle(progBg, brushOffline.ptr);
-        brushOffline->SetColor(rgba(kColBorderSubtle));
-        rtOffline->DrawRectangle(progBg, brushOffline.ptr, 1.0f);
         const float progW =
             (progBg.right - progBg.left) * static_cast<float>(std::clamp(st.renderProgress, 0.0, 1.0));
         if (progW > 0.5f) {
@@ -2789,8 +2733,6 @@ struct MainWindow::Impl {
         const D2D1_RECT_F logBox = {pad, pad + 30.0f, winW - pad, winH - pad};
         brushLog->SetColor(rgba(kColWell));
         rtLog->FillRectangle(logBox, brushLog.ptr);
-        brushLog->SetColor(rgba(kColBorderSubtle));
-        rtLog->DrawRectangle(logBox, brushLog.ptr, 1.0f);
 
         std::string displayLog = st.logText.empty() ? "等待操作..." : st.logText;
         if (displayLog.size() > 3600) {
@@ -3473,7 +3415,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 
     constexpr DWORD kMainStyle = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
     const UINT sysDpi = GetDpiForSystem();
-    const SIZE initOuter = outerSizeForClientDip(1060.0f, 640.0f, kMainStyle, 0, sysDpi);
+    const SIZE initOuter = outerSizeForClientDip(1200.0f, 720.0f, kMainStyle, 0, sysDpi);
     impl_->hwndMain = CreateWindowExW(0, L"IR16_MainWindow", L"16ch IR Renderer", kMainStyle,
                                       CW_USEDEFAULT, CW_USEDEFAULT, initOuter.cx, initOuter.cy, nullptr, nullptr,
                                       hInstance, impl_.get());
@@ -3482,7 +3424,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     }
 
     const UINT actualDpi = dpiForWindow(impl_->hwndMain);
-    SIZE actualOuter = outerSizeForClientDip(1060.0f, 640.0f, kMainStyle, 0, actualDpi);
+    SIZE actualOuter = outerSizeForClientDip(1200.0f, 720.0f, kMainStyle, 0, actualDpi);
     const RECT work = workAreaForWindow(impl_->hwndMain);
     actualOuter.cx = std::min<LONG>(actualOuter.cx, std::max<LONG>(320, work.right - work.left));
     actualOuter.cy = std::min<LONG>(actualOuter.cy, std::max<LONG>(240, work.bottom - work.top));
