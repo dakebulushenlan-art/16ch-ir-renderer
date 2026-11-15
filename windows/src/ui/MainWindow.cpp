@@ -32,26 +32,27 @@ constexpr UINT_PTR kUiRefreshTimerId = 1;
 constexpr float kPi = 3.14159265358979323846f;
 
 // ---------------------------------------------------------------------------
-// Restrained Pro-Audio Palette (Dolby Renderer / Studio Monitor inspired)
+// High-Contrast Dolby Renderer Inspired Palette (True Black / White / Gray + Blue Accent)
 // ---------------------------------------------------------------------------
-constexpr uint32_t kColCanvas        = 0x111317;
-constexpr uint32_t kColHeader        = 0x15181E;
-constexpr uint32_t kColPanel         = 0x171B22;
-constexpr uint32_t kColPanelSubtle   = 0x1B2028;
-constexpr uint32_t kColWell          = 0x101318;
-constexpr uint32_t kColControl       = 0x222731;
-constexpr uint32_t kColControlHover  = 0x2A303D;
-constexpr uint32_t kColBorderSubtle  = 0x242A35;
-constexpr uint32_t kColBorderControl = 0x313846;
+constexpr uint32_t kColCanvas        = 0x0A0A0A;
+constexpr uint32_t kColHeader        = 0x101010;
+constexpr uint32_t kColPanel         = 0x151515;
+constexpr uint32_t kColPanelSubtle   = 0x1B1B1B;
+constexpr uint32_t kColWell          = 0x070707;
+constexpr uint32_t kColControl       = 0x242424;
+constexpr uint32_t kColControlHover  = 0x333333;
+constexpr uint32_t kColBorderSubtle  = 0x262626;
+constexpr uint32_t kColBorderControl = 0x3E3E3E;
 
-constexpr uint32_t kColTextPrimary   = 0xECEFF4;
-constexpr uint32_t kColTextSecondary = 0x9CA4B2;
-constexpr uint32_t kColTextMuted     = 0x677080;
+constexpr uint32_t kColTextPrimary   = 0xFFFFFF;
+constexpr uint32_t kColTextSecondary = 0xB8B8B8;
+constexpr uint32_t kColTextMuted     = 0x737373;
 
-constexpr uint32_t kColAccent        = 0x4A8FE7;  // active tabs, focus, selection
-constexpr uint32_t kColGreen         = 0x2EA06F;  // audio running / OSC live / safe meter
-constexpr uint32_t kColAmber         = 0xD99B26;  // Solo / Dim / caution meter
-constexpr uint32_t kColRed           = 0xD64545;  // Mute / Clip / Stop
+constexpr uint32_t kColAccent        = 0x008CFF;  // Dolby bright blue accent (active tabs, primary buttons, focus)
+constexpr uint32_t kColAccentIdle    = 0x006FD1;  // Crisp primary CTA idle fill
+constexpr uint32_t kColGreen         = 0x1CC96B;  // safe meter / live audio indicator
+constexpr uint32_t kColAmber         = 0xF5A623;  // Solo / Dim / caution meter
+constexpr uint32_t kColRed           = 0xE53935;  // Mute / Clip / Stop
 
 template <typename T>
 struct ComPtr {
@@ -97,7 +98,7 @@ float dpiScaleForWindow(HWND hwnd) {
     return static_cast<float>(dpiForWindow(hwnd)) / 96.0f;
 }
 
-float dpiScaleForTargetOrWindow(HWND hwnd, ID2D1HwndRenderTarget* rt) {
+float dpiScaleForTargetOrWindow(HWND hwnd, ID2D1RenderTarget* rt) {
     if (rt) {
         FLOAT dx = 0.0f, dy = 0.0f;
         rt->GetDpi(&dx, &dy);
@@ -106,7 +107,7 @@ float dpiScaleForTargetOrWindow(HWND hwnd, ID2D1HwndRenderTarget* rt) {
     return dpiScaleForWindow(hwnd);
 }
 
-D2D1_POINT_2F clientLParamToDip(HWND hwnd, ID2D1HwndRenderTarget* rt, LPARAM lParam) {
+D2D1_POINT_2F clientLParamToDip(HWND hwnd, ID2D1RenderTarget* rt, LPARAM lParam) {
     const float scale = dpiScaleForTargetOrWindow(hwnd, rt);
     return {static_cast<float>(GET_X_LPARAM(lParam)) / scale,
             static_cast<float>(GET_Y_LPARAM(lParam)) / scale};
@@ -472,7 +473,7 @@ public:
             rt->FillGeometry(geo.ptr, brushWithColor(brush, dt.color));
         }
 
-        const D2D1_COLOR_F edgeCol = rgba(0x8C95A6, active ? 0.52f : 0.28f);
+        const D2D1_COLOR_F edgeCol = rgba(0x787878, active ? 0.50f : 0.25f);
         ID2D1SolidColorBrush* edgeBrush = brushWithColor(brush, edgeCol);
         for (const auto& e : roomEdges_) {
             const Vec3 ca = toCam(e.first);
@@ -563,17 +564,17 @@ private:
         const float y1 = cy + hy;
 
         addQuad(roomTris_, {-hx, y0, -hz}, {hx, y0, -hz}, {hx, y0, hz}, {-hx, y0, hz},
-                D2D1::ColorF(0.55f, 0.58f, 0.64f, 0.18f), true, true);
+                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.16f), true, true);
         addQuad(roomTris_, {-hx, y1, -hz}, {hx, y1, -hz}, {hx, y1, hz}, {-hx, y1, hz},
-                D2D1::ColorF(0.55f, 0.58f, 0.64f, 0.06f), true, true);
+                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.05f), true, true);
         addQuad(roomTris_, {-hx, y0, -hz}, {hx, y0, -hz}, {hx, y1, -hz}, {-hx, y1, -hz},
-                D2D1::ColorF(0.55f, 0.58f, 0.64f, 0.14f), true, true);
+                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.12f), true, true);
         addQuad(roomTris_, {-hx, y0, hz}, {hx, y0, hz}, {hx, y1, hz}, {-hx, y1, hz},
-                D2D1::ColorF(0.55f, 0.58f, 0.64f, 0.08f), true, true);
+                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.07f), true, true);
         addQuad(roomTris_, {-hx, y0, -hz}, {-hx, y0, hz}, {-hx, y1, hz}, {-hx, y1, -hz},
-                D2D1::ColorF(0.55f, 0.58f, 0.64f, 0.11f), true, true);
+                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.10f), true, true);
         addQuad(roomTris_, {hx, y0, -hz}, {hx, y0, hz}, {hx, y1, hz}, {hx, y1, -hz},
-                D2D1::ColorF(0.55f, 0.58f, 0.64f, 0.11f), true, true);
+                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.10f), true, true);
 
         const Vec3 c[8] = {{-hx, y0, -hz}, {hx, y0, -hz}, {hx, y0, hz}, {-hx, y0, hz},
                            {-hx, y1, -hz}, {hx, y1, -hz}, {hx, y1, hz}, {-hx, y1, hz}};
@@ -583,16 +584,16 @@ private:
             roomEdges_.push_back({c[pair[0]], c[pair[1]]});
         }
 
-        const D2D1_COLOR_F headColor = D2D1::ColorF(0.76f, 0.78f, 0.80f, 1.0f);
-        const D2D1_COLOR_F accentAmber = D2D1::ColorF(0.88f, 0.62f, 0.22f, 1.0f);
+        const D2D1_COLOR_F headColor = D2D1::ColorF(0.80f, 0.80f, 0.80f, 1.0f);
+        const D2D1_COLOR_F accentBlue = D2D1::ColorF(0.06f, 0.56f, 1.00f, 1.0f);
         addEllipsoid(headTris_, {0.0f, 0.74f, 0.0f}, {0.27f * 0.86f, 0.27f * 1.12f, 0.27f * 0.82f}, headColor, 10, 16);
         addBox(headTris_, {0.0f, 0.48f, 0.02f}, {0.16f, 0.11f, 0.15f}, headColor);
         addCylinder(headTris_, {0.0f, 0.25f, -0.02f}, 0.13f, 0.34f, headColor, 12);
-        addNoseCone(headTris_, {0.0f, 0.70f, 0.19f}, 0.055f, 0.17f, accentAmber, 12);
+        addNoseCone(headTris_, {0.0f, 0.70f, 0.19f}, 0.055f, 0.17f, accentBlue, 12);
         addEllipsoid(headTris_, {-0.25f, 0.70f, 0.0f}, {0.075f * 0.62f, 0.075f * 1.15f, 0.075f * 0.32f}, headColor, 6, 8);
         addEllipsoid(headTris_, {0.25f, 0.70f, 0.0f}, {0.075f * 0.62f, 0.075f * 1.15f, 0.075f * 0.32f}, headColor, 6, 8);
-        addEllipsoid(headTris_, {-0.268f, 0.70f, 0.004f}, {0.015f, 0.044f, 0.024f}, accentAmber, 5, 8);
-        addEllipsoid(headTris_, {0.268f, 0.70f, 0.004f}, {0.015f, 0.044f, 0.024f}, accentAmber, 5, 8);
+        addEllipsoid(headTris_, {-0.268f, 0.70f, 0.004f}, {0.015f, 0.044f, 0.024f}, accentBlue, 5, 8);
+        addEllipsoid(headTris_, {0.268f, 0.70f, 0.004f}, {0.015f, 0.044f, 0.024f}, accentBlue, 5, 8);
     }
 
     std::vector<Tri3D> roomTris_;
@@ -710,18 +711,19 @@ void drawButton(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1SolidColorBr
                 std::vector<ClickTarget>& clicks, std::function<void()> onClick, D2D1_POINT_2F hoverPt,
                 float radius = 4.0f, D2D1_COLOR_F customIdleBg = rgba(kColControl)) {
     const bool hovered = enabled && pointInRect(hoverPt.x, hoverPt.y, r);
+    const bool isBlueIdle = enabled && !active && (customIdleBg.b > customIdleBg.r + 0.25f);
     D2D1_COLOR_F bg = customIdleBg;
-    D2D1_COLOR_F border = rgba(kColBorderControl, enabled ? 0.9f : 0.45f);
+    D2D1_COLOR_F border = isBlueIdle ? rgba(kColAccent) : rgba(kColBorderControl, enabled ? 0.9f : 0.45f);
     D2D1_COLOR_F textCol = enabled ? rgba(kColTextPrimary) : rgba(kColTextMuted);
 
     if (active) {
         bg = activeFill;
         border = activeFill;
         const float lum = 0.299f * activeFill.r + 0.587f * activeFill.g + 0.114f * activeFill.b;
-        textCol = (lum > 0.55f) ? rgba(0x111317) : rgba(0xF8FAFC);
+        textCol = (lum > 0.62f) ? rgba(0x0A0A0A) : rgba(0xFFFFFF);
     } else if (hovered) {
-        bg = rgba(kColControlHover);
-        border = rgba(0x465063);
+        bg = isBlueIdle ? rgba(kColAccent) : rgba(kColControlHover);
+        border = isBlueIdle ? rgba(0x47ADFF) : rgba(0x686868);
     } else if (!enabled) {
         bg = rgba(kColPanelSubtle);
     }
@@ -753,9 +755,9 @@ void drawDropdownButton(ID2D1RenderTarget* rt, IDWriteTextFormat* fmt, ID2D1Soli
                         const D2D1_RECT_F& r, const std::string& text, bool enabled,
                         std::vector<ClickTarget>& clicks, std::function<void()> onClick, D2D1_POINT_2F hoverPt) {
     const bool hovered = enabled && pointInRect(hoverPt.x, hoverPt.y, r);
-    brush->SetColor(enabled ? (hovered ? rgba(0x161B22) : rgba(kColWell)) : rgba(kColPanelSubtle));
+    brush->SetColor(enabled ? (hovered ? rgba(0x141414) : rgba(kColWell)) : rgba(kColPanelSubtle));
     rt->FillRoundedRectangle(D2D1::RoundedRect(r, 4.0f, 4.0f), brush);
-    brush->SetColor(hovered ? rgba(0x465063) : rgba(kColBorderControl, enabled ? 0.9f : 0.45f));
+    brush->SetColor(hovered ? rgba(0x686868) : rgba(kColBorderControl, enabled ? 0.9f : 0.45f));
     rt->DrawRoundedRectangle(D2D1::RoundedRect(r, 4.0f, 4.0f), brush, 1.0f);
 
     const D2D1_RECT_F textRect = {r.left + 8.0f, r.top, r.right - 22.0f, r.bottom};
@@ -849,7 +851,7 @@ void drawPrecisionMeter(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, cons
     if (m.holdPeak > 0.001f) {
         const float holdDb = peakToDb(m.holdPeak);
         const float hy = std::clamp(r.bottom - h * dbToNorm(holdDb), r.top + 1.5f, r.bottom - 1.5f);
-        brush->SetColor(holdDb > -3.0f ? rgba(kColRed) : rgba(0xE2E8F0, 0.85f));
+        brush->SetColor(holdDb > -3.0f ? rgba(kColRed) : rgba(0xFFFFFF, 0.90f));
         rt->DrawLine({r.left + 1.0f, hy}, {r.right - 1.0f, hy}, brush, 1.5f);
     }
 
@@ -873,7 +875,7 @@ void drawSeamlessEditWell(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, HW
     rt->DrawRoundedRectangle(D2D1::RoundedRect(r, 4.0f, 4.0f), brush, focused ? 1.25f : 1.0f);
 }
 
-void showSelectionMenu(HWND owner, ID2D1HwndRenderTarget* rt, float dipX, float dipY,
+void showSelectionMenu(HWND owner, ID2D1RenderTarget* rt, float dipX, float dipY,
                        const std::vector<std::string>& items, int selectedIdx, std::function<void(int)> onSelect) {
     if (items.empty()) return;
     HMENU menu = CreatePopupMenu();
@@ -894,7 +896,8 @@ void showSelectionMenu(HWND owner, ID2D1HwndRenderTarget* rt, float dipX, float 
 }
 
 HWND createSeamlessEdit(HWND parent, int id, HFONT font, DWORD extraStyle = 0) {
-    HWND h = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | extraStyle,
+    HWND h = CreateWindowExW(0, L"EDIT", L"",
+                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPSIBLINGS | ES_AUTOHSCROLL | extraStyle,
                              0, 0, 100, 18, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                              GetModuleHandleW(nullptr), nullptr);
     if (h && font) {
@@ -941,6 +944,130 @@ bool isHeightChannel(int idx) {
     return idx >= 10 && idx <= 15;
 }
 
+// Offscreen 32bpp DIB + ID2D1DCRenderTarget presented via BitBlt inside BeginPaint/EndPaint.
+// When combined with WS_CLIPCHILDREN on parent HWNDs, child EDIT controls never get overdrawn
+// and stay 100% flicker-free during 30Hz meter/3D repaints and mouse hover.
+struct WindowSurface {
+    ComPtr<ID2D1DCRenderTarget> rt;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    HDC memDC = nullptr;
+    HBITMAP memBmp = nullptr;
+    HBITMAP oldBmp = nullptr;
+    int bmpW = 0;
+    int bmpH = 0;
+    int curPxW = 0;
+    int curPxH = 0;
+
+    ~WindowSurface() { resetAll(); }
+
+    void resetTarget() {
+        brush.reset();
+        rt.reset();
+    }
+
+    void resetAll() {
+        resetTarget();
+        if (memDC) {
+            if (oldBmp) {
+                SelectObject(memDC, oldBmp);
+                oldBmp = nullptr;
+            }
+            if (memBmp) {
+                DeleteObject(memBmp);
+                memBmp = nullptr;
+            }
+            DeleteDC(memDC);
+            memDC = nullptr;
+        }
+        bmpW = 0;
+        bmpH = 0;
+    }
+
+    bool beginFrame(HWND hwnd, ID2D1Factory* factory, const PAINTSTRUCT& ps, float& outScale, float& outDipW,
+                    float& outDipH) {
+        if (!hwnd || !factory || !ps.hdc) return false;
+        RECT rc{};
+        if (!GetClientRect(hwnd, &rc)) return false;
+        const int pxW = std::max<int>(1, rc.right - rc.left);
+        const int pxH = std::max<int>(1, rc.bottom - rc.top);
+
+        if (!memDC || !memBmp || bmpW != pxW || bmpH != pxH) {
+            if (memDC && oldBmp) {
+                SelectObject(memDC, oldBmp);
+                oldBmp = nullptr;
+            }
+            if (memBmp) {
+                DeleteObject(memBmp);
+                memBmp = nullptr;
+            }
+            if (!memDC) {
+                memDC = CreateCompatibleDC(ps.hdc);
+                if (!memDC) return false;
+            }
+            BITMAPINFO bmi{};
+            bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bmi.bmiHeader.biWidth = pxW;
+            bmi.bmiHeader.biHeight = -pxH;
+            bmi.bmiHeader.biPlanes = 1;
+            bmi.bmiHeader.biBitCount = 32;
+            bmi.bmiHeader.biCompression = BI_RGB;
+            void* bits = nullptr;
+            memBmp = CreateDIBSection(memDC, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            if (!memBmp) return false;
+            oldBmp = static_cast<HBITMAP>(SelectObject(memDC, memBmp));
+            bmpW = pxW;
+            bmpH = pxH;
+        }
+
+        const UINT dpi = dpiForWindow(hwnd);
+        const float fDpi = static_cast<float>(dpi);
+        if (!rt) {
+            const D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
+                D2D1_RENDER_TARGET_TYPE_DEFAULT,
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), fDpi, fDpi);
+            if (FAILED(factory->CreateDCRenderTarget(&props, rt.put())) || !rt) {
+                return false;
+            }
+            if (FAILED(rt->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f), brush.put())) || !brush) {
+                resetTarget();
+                return false;
+            }
+        } else {
+            FLOAT curDx = 0.0f, curDy = 0.0f;
+            rt->GetDpi(&curDx, &curDy);
+            if (std::abs(curDx - fDpi) > 0.1f || std::abs(curDy - fDpi) > 0.1f) {
+                rt->SetDpi(fDpi, fDpi);
+            }
+        }
+
+        RECT bindRc{0, 0, pxW, pxH};
+        if (FAILED(rt->BindDC(memDC, &bindRc))) {
+            resetTarget();
+            return false;
+        }
+
+        outScale = fDpi / 96.0f;
+        outDipW = static_cast<float>(pxW) / outScale;
+        outDipH = static_cast<float>(pxH) / outScale;
+        curPxW = pxW;
+        curPxH = pxH;
+        rt->BeginDraw();
+        return true;
+    }
+
+    void endFrame(const PAINTSTRUCT& ps) {
+        if (!rt) return;
+        const HRESULT hr = rt->EndDraw();
+        if (hr == D2DERR_RECREATE_TARGET) {
+            resetTarget();
+            return;
+        }
+        if (SUCCEEDED(hr) && ps.hdc && memDC) {
+            BitBlt(ps.hdc, 0, 0, curPxW, curPxH, memDC, 0, 0, SRCCOPY);
+        }
+    }
+};
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -960,8 +1087,7 @@ struct MainWindow::Impl {
 
     // Main window
     HWND hwndMain = nullptr;
-    ComPtr<ID2D1HwndRenderTarget> rtMain;
-    ComPtr<ID2D1SolidColorBrush> brushMain;
+    WindowSurface surfMain;
     std::vector<ClickTarget> mainClicks;
     D2D1_POINT_2F hoverPtMain{-1000.0f, -1000.0f};
     bool trackingMouseMain = false;
@@ -988,8 +1114,7 @@ struct MainWindow::Impl {
 
     // Secondary Window: Measurement
     HWND hwndMeas = nullptr;
-    ComPtr<ID2D1HwndRenderTarget> rtMeas;
-    ComPtr<ID2D1SolidColorBrush> brushMeas;
+    WindowSurface surfMeas;
     std::vector<ClickTarget> measClicks;
     D2D1_POINT_2F hoverPtMeas{-1000.0f, -1000.0f};
     HWND editMeasName = nullptr;
@@ -1006,15 +1131,13 @@ struct MainWindow::Impl {
 
     // Secondary Window: Solo Group
     HWND hwndSolo = nullptr;
-    ComPtr<ID2D1HwndRenderTarget> rtSolo;
-    ComPtr<ID2D1SolidColorBrush> brushSolo;
+    WindowSurface surfSolo;
     std::vector<ClickTarget> soloClicks;
     D2D1_POINT_2F hoverPtSolo{-1000.0f, -1000.0f};
 
     // Secondary Window: Engine & Global Settings
     HWND hwndSettings = nullptr;
-    ComPtr<ID2D1HwndRenderTarget> rtSettings;
-    ComPtr<ID2D1SolidColorBrush> brushSettings;
+    WindowSurface surfSettings;
     std::vector<ClickTarget> settingsClicks;
     D2D1_POINT_2F hoverPtSettings{-1000.0f, -1000.0f};
     HWND editSetLibDir = nullptr;
@@ -1027,8 +1150,7 @@ struct MainWindow::Impl {
 
     // Secondary Window: Offline Render
     HWND hwndOffline = nullptr;
-    ComPtr<ID2D1HwndRenderTarget> rtOffline;
-    ComPtr<ID2D1SolidColorBrush> brushOffline;
+    WindowSurface surfOffline;
     std::vector<ClickTarget> offlineClicks;
     D2D1_POINT_2F hoverPtOffline{-1000.0f, -1000.0f};
     HWND editOffSource = nullptr;
@@ -1036,8 +1158,7 @@ struct MainWindow::Impl {
 
     // Secondary Window: Log Viewer
     HWND hwndLog = nullptr;
-    ComPtr<ID2D1HwndRenderTarget> rtLog;
-    ComPtr<ID2D1SolidColorBrush> brushLog;
+    WindowSurface surfLog;
     std::vector<ClickTarget> logClicks;
     D2D1_POINT_2F hoverPtLog{-1000.0f, -1000.0f};
 
@@ -1053,46 +1174,7 @@ struct MainWindow::Impl {
         if (editBgBrush) DeleteObject(editBgBrush);
     }
 
-    void syncTargetToWindow(HWND hwnd, ID2D1HwndRenderTarget* rt) {
-        if (!hwnd || !rt) return;
-        const UINT dpi = dpiForWindow(hwnd);
-        FLOAT curDx = 0.0f, curDy = 0.0f;
-        rt->GetDpi(&curDx, &curDy);
-        const float targetDpi = static_cast<float>(dpi);
-        if (std::abs(curDx - targetDpi) > 0.1f || std::abs(curDy - targetDpi) > 0.1f) {
-            rt->SetDpi(targetDpi, targetDpi);
-        }
-        RECT rc{};
-        if (GetClientRect(hwnd, &rc)) {
-            const UINT32 pxW = static_cast<UINT32>(std::max<LONG>(1, rc.right - rc.left));
-            const UINT32 pxH = static_cast<UINT32>(std::max<LONG>(1, rc.bottom - rc.top));
-            const D2D1_SIZE_U curPx = rt->GetPixelSize();
-            if (curPx.width != pxW || curPx.height != pxH) {
-                rt->Resize(D2D1::SizeU(pxW, pxH));
-            }
-        }
-    }
-
-    void ensureTarget(HWND hwnd, ComPtr<ID2D1HwndRenderTarget>& rt, ComPtr<ID2D1SolidColorBrush>& brush) {
-        if (!rt) {
-            RECT rc{};
-            GetClientRect(hwnd, &rc);
-            D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(1, rc.right - rc.left)),
-                                            static_cast<UINT32>(std::max<LONG>(1, rc.bottom - rc.top)));
-            D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties();
-            const float dpi = static_cast<float>(dpiForWindow(hwnd));
-            props.dpiX = dpi;
-            props.dpiY = dpi;
-            d2d.factory->CreateHwndRenderTarget(props, D2D1::HwndRenderTargetProperties(hwnd, size), rt.put());
-            if (rt) {
-                rt->CreateSolidColorBrush(rgba(0xFFFFFF), brush.put());
-            }
-        } else {
-            syncTargetToWindow(hwnd, rt.ptr);
-        }
-    }
-
-    void handleDpiChanged(HWND hwnd, WPARAM wParam, LPARAM lParam, ID2D1HwndRenderTarget* rt, HFONT* fontSlot,
+    void handleDpiChanged(HWND hwnd, WPARAM wParam, LPARAM lParam, ID2D1RenderTarget* rt, HFONT* fontSlot,
                           const std::vector<HWND>& edits) {
         const UINT newDpi = HIWORD(wParam) > 0 ? HIWORD(wParam) : dpiForWindow(hwnd);
         if (fontSlot) {
@@ -1107,18 +1189,14 @@ struct MainWindow::Impl {
                          suggested->right - suggested->left, suggested->bottom - suggested->top,
                          SWP_NOZORDER | SWP_NOACTIVATE);
         }
-        if (rt) {
-            syncTargetToWindow(hwnd, rt);
-        }
         RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
     }
 
-    void syncDpiBeforeHitTest(HWND hwnd, ID2D1HwndRenderTarget* rt) {
+    void syncDpiBeforeHitTest(HWND hwnd, ID2D1RenderTarget* rt) {
         if (!rt) return;
         FLOAT dx = 0.0f, dy = 0.0f;
         rt->GetDpi(&dx, &dy);
         if (std::abs(dx - static_cast<float>(dpiForWindow(hwnd))) > 0.5f) {
-            syncTargetToWindow(hwnd, rt);
             RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
         }
     }
@@ -1247,7 +1325,7 @@ struct MainWindow::Impl {
         AppendMenuW(menu, MF_STRING, kCmdRefreshDev, L"刷新音频设备列表");
         AppendMenuW(menu, MF_STRING, kCmdOpenEngine, L"音频引擎与高级设置...");
 
-        const float scale = dpiScaleForTargetOrWindow(hwndMain, rtMain.ptr);
+        const float scale = dpiScaleForTargetOrWindow(hwndMain, surfMain.rt.ptr);
         POINT pt{static_cast<LONG>(std::lround(dipX * scale)), static_cast<LONG>(std::lround(dipY * scale))};
         ClientToScreen(hwndMain, &pt);
         const UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0,
@@ -1278,7 +1356,7 @@ struct MainWindow::Impl {
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, kCmdOpenMeas, L"IR 测量与提取...");
 
-        const float scale = dpiScaleForTargetOrWindow(hwndMain, rtMain.ptr);
+        const float scale = dpiScaleForTargetOrWindow(hwndMain, surfMain.rt.ptr);
         POINT pt{static_cast<LONG>(std::lround(dipX * scale)), static_cast<LONG>(std::lround(dipY * scale))};
         ClientToScreen(hwndMain, &pt);
         const UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0,
@@ -1308,7 +1386,7 @@ struct MainWindow::Impl {
         AppendMenuW(menu, MF_STRING, kCmdSettings, L"引擎与全局设置...");
         AppendMenuW(menu, MF_STRING, kCmdLog, L"运行日志...");
 
-        const float scale = dpiScaleForTargetOrWindow(hwndMain, rtMain.ptr);
+        const float scale = dpiScaleForTargetOrWindow(hwndMain, surfMain.rt.ptr);
         POINT pt{static_cast<LONG>(std::lround(dipX * scale)), static_cast<LONG>(std::lround(dipY * scale))};
         ClientToScreen(hwndMain, &pt);
         const UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0,
@@ -1330,7 +1408,7 @@ struct MainWindow::Impl {
             SetForegroundWindow(targetHwnd);
             return;
         }
-        const DWORD style = WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX;
+        const DWORD style = (WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX) | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
         const RECT rc = centeredWindowRectForPopup(hwndMain, dipW, dipH, style, 0);
         targetHwnd = CreateWindowExW(0, cls, title, style, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
                                      hwndMain, nullptr, hInstance, this);
@@ -1352,20 +1430,16 @@ struct MainWindow::Impl {
     // -----------------------------------------------------------------------
     // Paint Main Window (Single-Screen Lightweight Pro-Audio Monitor)
     // -----------------------------------------------------------------------
-    void paintMain() {
-        ensureTarget(hwndMain, rtMain, brushMain);
-        if (!rtMain || !brushMain) return;
+    void paintMain(const PAINTSTRUCT& ps) {
+        float scale = 1.0f, winW = 0.0f, winH = 0.0f;
+        if (!surfMain.beginFrame(hwndMain, d2d.factory.ptr, ps, scale, winW, winH)) return;
+        auto& rtMain = surfMain.rt;
+        auto& brushMain = surfMain.brush;
 
         const AppStateSnapshot st = controller->snapshot();
         syncMainEditsFromState(st);
         updateMeterBallistics(st);
 
-        const float scale = dpiScaleForTargetOrWindow(hwndMain, rtMain.ptr);
-        const D2D1_SIZE_F size = rtMain->GetSize();
-        const float winW = size.width;
-        const float winH = size.height;
-
-        rtMain->BeginDraw();
         rtMain->Clear(rgba(kColCanvas));
         mainClicks.clear();
 
@@ -1405,8 +1479,8 @@ struct MainWindow::Impl {
                        rgba(kColRed), mainClicks, [this]() { controller->stopRealtimeRender(); }, hoverPtMain);
         } else {
             drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, transportBtn, "启动渲染", canStart, false,
-                       rgba(kColGreen), mainClicks, [this]() { controller->startRealtimeRender(); }, hoverPtMain, 4.0f,
-                       canStart ? rgba(0x1D332B) : rgba(kColPanelSubtle));
+                       rgba(kColAccent), mainClicks, [this]() { controller->startRealtimeRender(); }, hoverPtMain, 4.0f,
+                       canStart ? rgba(kColAccentIdle) : rgba(kColPanelSubtle));
         }
 
         // Subtle micro-chain badge: compact non-intrusive signal summary dot + route hint
@@ -1460,14 +1534,14 @@ struct MainWindow::Impl {
         // Optional slim dismissible alert strip
         if (!st.lastAlertMessage.empty()) {
             const D2D1_RECT_F alertRc = {sidePad, curY, sidePad + contentW, curY + 26.0f};
-            brushMain->SetColor(rgba(0x3D1C1E));
+            brushMain->SetColor(rgba(0x2B1012));
             rtMain->FillRoundedRectangle(D2D1::RoundedRect(alertRc, 4.0f, 4.0f), brushMain.ptr);
-            brushMain->SetColor(rgba(kColRed, 0.5f));
+            brushMain->SetColor(rgba(kColRed, 0.55f));
             rtMain->DrawRoundedRectangle(D2D1::RoundedRect(alertRc, 4.0f, 4.0f), brushMain.ptr, 1.0f);
             drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, st.lastAlertMessage,
-                     {alertRc.left + 10.0f, alertRc.top, alertRc.right - 72.0f, alertRc.bottom}, rgba(0xFCA5A5));
+                     {alertRc.left + 10.0f, alertRc.top, alertRc.right - 72.0f, alertRc.bottom}, rgba(0xFFB4B4));
             drawText(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, "点击关闭",
-                     {alertRc.right - 68.0f, alertRc.top, alertRc.right - 8.0f, alertRc.bottom}, rgba(0xF87171),
+                     {alertRc.right - 68.0f, alertRc.top, alertRc.right - 8.0f, alertRc.bottom}, rgba(0xFF6B6B),
                      DWRITE_TEXT_ALIGNMENT_TRAILING);
             mainClicks.push_back({alertRc, [this]() { controller->clearAlertMessage(); }});
             curY += 34.0f;
@@ -1520,7 +1594,7 @@ struct MainWindow::Impl {
         drawDropdownButton(rtMain.ptr, d2d.fontBody.ptr, brushMain.ptr, {ix, iy, sessDropRight, iy + ih}, curSessLabel,
                            sessEnabled, mainClicks,
                            [this, ix, iy, ih, sessLabels, curSessIdx, st]() {
-                               showSelectionMenu(hwndMain, rtMain.ptr, ix, iy + ih + 2.0f, sessLabels, curSessIdx,
+                               showSelectionMenu(hwndMain, surfMain.rt.ptr, ix, iy + ih + 2.0f, sessLabels, curSessIdx,
                                                  [this, st](int chosen) {
                                                      if (chosen >= 0 &&
                                                          chosen < static_cast<int>(st.availableSessions.size())) {
@@ -1634,7 +1708,7 @@ struct MainWindow::Impl {
                 const MeterChannelState& meter = inputMeters[static_cast<size_t>(slot)];
                 const bool heightCh = isHeightChannel(slot);
 
-                brushMain->SetColor(heightCh ? rgba(0x1B212A) : rgba(kColPanelSubtle));
+                brushMain->SetColor(heightCh ? rgba(0x1E1E1E) : rgba(kColPanelSubtle));
                 rtMain->FillRoundedRectangle(D2D1::RoundedRect(tr, 5.0f, 5.0f), brushMain.ptr);
 
                 const D2D1_COLOR_F borderCol =
@@ -1805,7 +1879,7 @@ struct MainWindow::Impl {
 
         drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hx + 122.0f, hy, hr - 72.0f, hy + 24.0f},
                    st.headTrackingOSCEnabled ? "停止 OSC" : "监听 OSC", true, st.headTrackingOSCEnabled,
-                   rgba(kColGreen), mainClicks,
+                   rgba(kColAccent), mainClicks,
                    [this, st]() {
                        if (st.headTrackingOSCEnabled) controller->stopHeadTrackingOSC();
                        else controller->startHeadTrackingOSC();
@@ -1820,7 +1894,7 @@ struct MainWindow::Impl {
         drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hx + 128.0f, hy, hx + 198.0f, hy + 22.0f},
                    st.headTrackingOSCEnabled ? "重连端口" : "应用端口", true, false, rgba(kColAccent), mainClicks,
                    [this]() { controller->setHeadTrackingOSCPort(getWindowTextUtf8(editOSCPort), true); }, hoverPtMain,
-                   4.0f, rgba(kColWell));
+                   4.0f, rgba(kColAccentIdle));
 
         drawButton(rtMain.ptr, d2d.fontSmall.ptr, brushMain.ptr, {hr - 88.0f, hy, hr, hy + 22.0f},
                    std::string(showHeadTrackingDebug ? "▾ " : "▸ ") + "手动角度", true, false, rgba(kColAccent),
@@ -1850,25 +1924,21 @@ struct MainWindow::Impl {
             positionEditInsideWell(editRoll, scale, 0, 0, 0, 0, false);
         }
 
-        if (rtMain->EndDraw() == D2DERR_RECREATE_TARGET) {
-            rtMain.reset();
-            brushMain.reset();
-        }
+        surfMain.endFrame(ps);
     }
 
     // -----------------------------------------------------------------------
     // Paint Measurement Window
     // -----------------------------------------------------------------------
-    void paintMeasurement() {
-        ensureTarget(hwndMeas, rtMeas, brushMeas);
-        if (!rtMeas || !brushMeas) return;
+    void paintMeasurement(const PAINTSTRUCT& ps) {
+        float scale = 1.0f, winW = 0.0f, winH = 0.0f;
+        if (!surfMeas.beginFrame(hwndMeas, d2d.factory.ptr, ps, scale, winW, winH)) return;
+        auto& rtMeas = surfMeas.rt;
+        auto& brushMeas = surfMeas.brush;
 
         const AppStateSnapshot st = controller->snapshot();
         syncMeasEditsFromState(st);
-        const float scale = dpiScaleForTargetOrWindow(hwndMeas, rtMeas.ptr);
-        const float winW = rtMeas->GetSize().width;
 
-        rtMeas->BeginDraw();
         rtMeas->Clear(rgba(kColCanvas));
         measClicks.clear();
 
@@ -1913,7 +1983,7 @@ struct MainWindow::Impl {
         drawDropdownButton(rtMeas.ptr, d2d.fontBody.ptr, brushMeas.ptr,
                            {lx + 80.0f, ry, winW - pad - 14.0f, ry + 24.0f}, curIn, !inLabels.empty(), measClicks,
                            [this, lx, ry, inLabels, inIdx, st]() {
-                               showSelectionMenu(hwndMeas, rtMeas.ptr, lx + 80.0f, ry + 24.0f, inLabels, inIdx,
+                               showSelectionMenu(hwndMeas, surfMeas.rt.ptr, lx + 80.0f, ry + 24.0f, inLabels, inIdx,
                                                  [this, st](int chosen) {
                                                      if (chosen >= 0 && chosen < static_cast<int>(st.inputDevices.size())) {
                                                          controller->setMeasurementInputUID(
@@ -1940,7 +2010,7 @@ struct MainWindow::Impl {
         drawDropdownButton(rtMeas.ptr, d2d.fontBody.ptr, brushMeas.ptr,
                            {lx + 80.0f, ry, winW - pad - 14.0f, ry + 24.0f}, curOut, !outLabels.empty(), measClicks,
                            [this, lx, ry, outLabels, outIdx, st]() {
-                               showSelectionMenu(hwndMeas, rtMeas.ptr, lx + 80.0f, ry + 24.0f, outLabels, outIdx,
+                               showSelectionMenu(hwndMeas, surfMeas.rt.ptr, lx + 80.0f, ry + 24.0f, outLabels, outIdx,
                                                  [this, st](int chosen) {
                                                      if (chosen >= 0 &&
                                                          chosen < static_cast<int>(st.outputDevices.size())) {
@@ -1992,8 +2062,8 @@ struct MainWindow::Impl {
                    !busy, false, rgba(kColAccent), measClicks, [this]() { controller->generateMeasurementSession(); },
                    hoverPtMeas, 4.0f, rgba(kColWell));
         drawButton(rtMeas.ptr, d2d.fontSmall.ptr, brushMeas.ptr, {lx + 118.0f, ry, lx + 210.0f, ry + 26.0f},
-                   "开始测试", !busy, false, rgba(kColGreen), measClicks, [this]() { controller->startMeasurement(); },
-                   hoverPtMeas, 4.0f, rgba(0x1D332B));
+                   "开始测试", !busy, false, rgba(kColAccent), measClicks, [this]() { controller->startMeasurement(); },
+                   hoverPtMeas, 4.0f, rgba(kColAccentIdle));
         drawButton(rtMeas.ptr, d2d.fontSmall.ptr, brushMeas.ptr, {lx + 218.0f, ry, lx + 398.0f, ry + 26.0f},
                    "从当前所选会话重提取 IR", !busy, false, rgba(kColAccent), measClicks,
                    [this]() { controller->extractExistingRecording(); }, hoverPtMeas, 4.0f, rgba(kColWell));
@@ -2016,23 +2086,20 @@ struct MainWindow::Impl {
                  {lx, ry, winW - pad - 14.0f, ry + 20.0f},
                  isClippedWarn ? rgba(kColAmber) : rgba(kColTextSecondary));
 
-        if (rtMeas->EndDraw() == D2DERR_RECREATE_TARGET) {
-            rtMeas.reset();
-            brushMeas.reset();
-        }
+        surfMeas.endFrame(ps);
     }
 
     // -----------------------------------------------------------------------
     // Paint Solo Group Window
     // -----------------------------------------------------------------------
-    void paintSoloGroup() {
-        ensureTarget(hwndSolo, rtSolo, brushSolo);
-        if (!rtSolo || !brushSolo) return;
+    void paintSoloGroup(const PAINTSTRUCT& ps) {
+        float scale = 1.0f, winW = 0.0f, winH = 0.0f;
+        if (!surfSolo.beginFrame(hwndSolo, d2d.factory.ptr, ps, scale, winW, winH)) return;
+        auto& rtSolo = surfSolo.rt;
+        auto& brushSolo = surfSolo.brush;
 
         const AppStateSnapshot st = controller->snapshot();
-        const float winW = rtSolo->GetSize().width;
 
-        rtSolo->BeginDraw();
         rtSolo->Clear(rgba(kColCanvas));
         soloClicks.clear();
 
@@ -2083,25 +2150,21 @@ struct MainWindow::Impl {
             y += 21.5f;
         }
 
-        if (rtSolo->EndDraw() == D2DERR_RECREATE_TARGET) {
-            rtSolo.reset();
-            brushSolo.reset();
-        }
+        surfSolo.endFrame(ps);
     }
 
     // -----------------------------------------------------------------------
     // Paint Global / Engine Settings Window
     // -----------------------------------------------------------------------
-    void paintGlobalSettings() {
-        ensureTarget(hwndSettings, rtSettings, brushSettings);
-        if (!rtSettings || !brushSettings) return;
+    void paintGlobalSettings(const PAINTSTRUCT& ps) {
+        float scale = 1.0f, winW = 0.0f, winH = 0.0f;
+        if (!surfSettings.beginFrame(hwndSettings, d2d.factory.ptr, ps, scale, winW, winH)) return;
+        auto& rtSettings = surfSettings.rt;
+        auto& brushSettings = surfSettings.brush;
 
         const AppStateSnapshot st = controller->snapshot();
         syncSettingsEditsFromState(st);
-        const float scale = dpiScaleForTargetOrWindow(hwndSettings, rtSettings.ptr);
-        const float winW = rtSettings->GetSize().width;
 
-        rtSettings->BeginDraw();
         rtSettings->Clear(rgba(kColCanvas));
         settingsClicks.clear();
 
@@ -2204,25 +2267,21 @@ struct MainWindow::Impl {
         drawSeamlessEditWell(rtSettings.ptr, brushSettings.ptr, editSetPrePeak, px + 56.0f, gy, 62.0f, 22.0f);
         positionEditInsideWell(editSetPrePeak, scale, px + 56.0f, gy, 62.0f, 22.0f, true);
 
-        if (rtSettings->EndDraw() == D2DERR_RECREATE_TARGET) {
-            rtSettings.reset();
-            brushSettings.reset();
-        }
+        surfSettings.endFrame(ps);
     }
 
     // -----------------------------------------------------------------------
     // Paint Offline Render Window
     // -----------------------------------------------------------------------
-    void paintOfflineRender() {
-        ensureTarget(hwndOffline, rtOffline, brushOffline);
-        if (!rtOffline || !brushOffline) return;
+    void paintOfflineRender(const PAINTSTRUCT& ps) {
+        float scale = 1.0f, winW = 0.0f, winH = 0.0f;
+        if (!surfOffline.beginFrame(hwndOffline, d2d.factory.ptr, ps, scale, winW, winH)) return;
+        auto& rtOffline = surfOffline.rt;
+        auto& brushOffline = surfOffline.brush;
 
         const AppStateSnapshot st = controller->snapshot();
         syncOfflineEditsFromState(st);
-        const float scale = dpiScaleForTargetOrWindow(hwndOffline, rtOffline.ptr);
-        const float winW = rtOffline->GetSize().width;
 
-        rtOffline->BeginDraw();
         rtOffline->Clear(rgba(kColCanvas));
         offlineClicks.clear();
 
@@ -2266,7 +2325,8 @@ struct MainWindow::Impl {
         const bool canRender = controller->canRenderOffline();
         drawButton(rtOffline.ptr, d2d.fontSmall.ptr, brushOffline.ptr, {lx, oy, lx + 116.0f, oy + 26.0f},
                    "渲染双耳 WAV", canRender, false, rgba(kColAccent), offlineClicks,
-                   [this]() { controller->renderBinaural(); }, hoverPtOffline, 4.0f, rgba(kColWell));
+                   [this]() { controller->renderBinaural(); }, hoverPtOffline, 4.0f,
+                   canRender ? rgba(kColAccentIdle) : rgba(kColPanelSubtle));
         drawButton(rtOffline.ptr, d2d.fontSmall.ptr, brushOffline.ptr, {lx + 124.0f, oy, lx + 286.0f, oy + 26.0f},
                    st.isPlayingRendered ? "停止回放" : "用主输出设备回放", true, st.isPlayingRendered, rgba(kColGreen),
                    offlineClicks,
@@ -2292,24 +2352,20 @@ struct MainWindow::Impl {
         drawText(rtOffline.ptr, d2d.fontSmall.ptr, brushOffline.ptr, st.renderStatus,
                  {lx, oy, card.right - 14.0f, oy + 18.0f}, rgba(kColTextSecondary));
 
-        if (rtOffline->EndDraw() == D2DERR_RECREATE_TARGET) {
-            rtOffline.reset();
-            brushOffline.reset();
-        }
+        surfOffline.endFrame(ps);
     }
 
     // -----------------------------------------------------------------------
     // Paint Log Window
     // -----------------------------------------------------------------------
-    void paintLog() {
-        ensureTarget(hwndLog, rtLog, brushLog);
-        if (!rtLog || !brushLog) return;
+    void paintLog(const PAINTSTRUCT& ps) {
+        float scale = 1.0f, winW = 0.0f, winH = 0.0f;
+        if (!surfLog.beginFrame(hwndLog, d2d.factory.ptr, ps, scale, winW, winH)) return;
+        auto& rtLog = surfLog.rt;
+        auto& brushLog = surfLog.brush;
 
         const AppStateSnapshot st = controller->snapshot();
-        const float winW = rtLog->GetSize().width;
-        const float winH = rtLog->GetSize().height;
 
-        rtLog->BeginDraw();
         rtLog->Clear(rgba(kColCanvas));
         logClicks.clear();
 
@@ -2333,10 +2389,7 @@ struct MainWindow::Impl {
                  rgba(kColTextSecondary), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP,
                  DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
 
-        if (rtLog->EndDraw() == D2DERR_RECREATE_TARGET) {
-            rtLog.reset();
-            brushLog.reset();
-        }
+        surfLog.endFrame(ps);
     }
 
     // -----------------------------------------------------------------------
@@ -2445,11 +2498,10 @@ struct MainWindow::Impl {
             return 0;
         }
         case WM_DPICHANGED: {
-            self->handleDpiChanged(hwnd, wParam, lParam, self->rtMain.ptr, &self->mainEditFont, self->mainEdits());
+            self->handleDpiChanged(hwnd, wParam, lParam, self->surfMain.rt.ptr, &self->mainEditFont, self->mainEdits());
             return 0;
         }
         case WM_SIZE: {
-            self->syncTargetToWindow(hwnd, self->rtMain.ptr);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         }
@@ -2476,8 +2528,8 @@ struct MainWindow::Impl {
             break;
         }
         case WM_LBUTTONDOWN: {
-            self->syncDpiBeforeHitTest(hwnd, self->rtMain.ptr);
-            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->rtMain.ptr, lParam);
+            self->syncDpiBeforeHitTest(hwnd, self->surfMain.rt.ptr);
+            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfMain.rt.ptr, lParam);
             SetFocus(hwnd);
             if (pointInRect(ptDip.x, ptDip.y, self->headViewportRect)) {
                 self->draggingHead = true;
@@ -2500,7 +2552,7 @@ struct MainWindow::Impl {
                 self->trackingMouseMain = true;
             }
             if (self->draggingHead) {
-                const float scale = dpiScaleForTargetOrWindow(hwnd, self->rtMain.ptr);
+                const float scale = dpiScaleForTargetOrWindow(hwnd, self->surfMain.rt.ptr);
                 const POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
                 const float dx = static_cast<float>(pt.x - self->lastDragPt.x) / scale;
                 const float dy = static_cast<float>(pt.y - self->lastDragPt.y) / scale;
@@ -2510,7 +2562,7 @@ struct MainWindow::Impl {
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
-            self->hoverPtMain = clientLParamToDip(hwnd, self->rtMain.ptr, lParam);
+            self->hoverPtMain = clientLParamToDip(hwnd, self->surfMain.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         }
@@ -2538,8 +2590,8 @@ struct MainWindow::Impl {
         }
         case WM_CTLCOLOREDIT: {
             HDC hdc = reinterpret_cast<HDC>(wParam);
-            SetTextColor(hdc, RGB(236, 239, 244));
-            SetBkColor(hdc, RGB(16, 19, 24));
+            SetTextColor(hdc, RGB(255, 255, 255));
+            SetBkColor(hdc, RGB(7, 7, 7));
             return reinterpret_cast<LRESULT>(self->editBgBrush);
         }
         case WM_TIMER: {
@@ -2560,7 +2612,7 @@ struct MainWindow::Impl {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            self->paintMain();
+            self->paintMain(ps);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -2568,6 +2620,7 @@ struct MainWindow::Impl {
             return 1;
         case WM_DESTROY:
             KillTimer(hwnd, kUiRefreshTimerId);
+            self->surfMain.resetAll();
             PostQuitMessage(0);
             return 0;
         default:
@@ -2603,23 +2656,22 @@ struct MainWindow::Impl {
             return 0;
         }
         case WM_DPICHANGED: {
-            self->handleDpiChanged(hwnd, wParam, lParam, self->rtMeas.ptr, &self->measEditFont,
+            self->handleDpiChanged(hwnd, wParam, lParam, self->surfMeas.rt.ptr, &self->measEditFont,
                                    {self->editMeasName, self->editMeasSR, self->editMeasCh, self->editMeasSweep,
                                     self->editMeasLead, self->editMeasTail, self->editMeasFStart, self->editMeasFEnd,
                                     self->editMeasIRLen, self->editMeasPrePeak, self->editMeasSweepDB});
             return 0;
         }
         case WM_SIZE:
-            self->syncTargetToWindow(hwnd, self->rtMeas.ptr);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_MOUSEMOVE:
-            self->hoverPtMeas = clientLParamToDip(hwnd, self->rtMeas.ptr, lParam);
+            self->hoverPtMeas = clientLParamToDip(hwnd, self->surfMeas.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_LBUTTONDOWN: {
-            self->syncDpiBeforeHitTest(hwnd, self->rtMeas.ptr);
-            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->rtMeas.ptr, lParam);
+            self->syncDpiBeforeHitTest(hwnd, self->surfMeas.rt.ptr);
+            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfMeas.rt.ptr, lParam);
             SetFocus(hwnd);
             for (auto it = self->measClicks.rbegin(); it != self->measClicks.rend(); ++it) {
                 if (pointInRect(ptDip.x, ptDip.y, it->rect)) {
@@ -2635,22 +2687,21 @@ struct MainWindow::Impl {
             return 0;
         case WM_CTLCOLOREDIT: {
             HDC hdc = reinterpret_cast<HDC>(wParam);
-            SetTextColor(hdc, RGB(236, 239, 244));
-            SetBkColor(hdc, RGB(16, 19, 24));
+            SetTextColor(hdc, RGB(255, 255, 255));
+            SetBkColor(hdc, RGB(7, 7, 7));
             return reinterpret_cast<LRESULT>(self->editBgBrush);
         }
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            self->paintMeasurement();
+            self->paintMeasurement(ps);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_ERASEBKGND:
             return 1;
         case WM_DESTROY:
-            self->rtMeas.reset();
-            self->brushMeas.reset();
+            self->surfMeas.resetAll();
             if (self->measEditFont) {
                 DeleteObject(self->measEditFont);
                 self->measEditFont = nullptr;
@@ -2674,19 +2725,18 @@ struct MainWindow::Impl {
 
         switch (msg) {
         case WM_DPICHANGED:
-            self->handleDpiChanged(hwnd, wParam, lParam, self->rtSolo.ptr, nullptr, {});
+            self->handleDpiChanged(hwnd, wParam, lParam, self->surfSolo.rt.ptr, nullptr, {});
             return 0;
         case WM_SIZE:
-            self->syncTargetToWindow(hwnd, self->rtSolo.ptr);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_MOUSEMOVE:
-            self->hoverPtSolo = clientLParamToDip(hwnd, self->rtSolo.ptr, lParam);
+            self->hoverPtSolo = clientLParamToDip(hwnd, self->surfSolo.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_LBUTTONDOWN: {
-            self->syncDpiBeforeHitTest(hwnd, self->rtSolo.ptr);
-            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->rtSolo.ptr, lParam);
+            self->syncDpiBeforeHitTest(hwnd, self->surfSolo.rt.ptr);
+            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfSolo.rt.ptr, lParam);
             for (auto it = self->soloClicks.rbegin(); it != self->soloClicks.rend(); ++it) {
                 if (pointInRect(ptDip.x, ptDip.y, it->rect)) {
                     it->onClick();
@@ -2698,15 +2748,14 @@ struct MainWindow::Impl {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            self->paintSoloGroup();
+            self->paintSoloGroup(ps);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_ERASEBKGND:
             return 1;
         case WM_DESTROY:
-            self->rtSolo.reset();
-            self->brushSolo.reset();
+            self->surfSolo.resetAll();
             self->hwndSolo = nullptr;
             return 0;
         default:
@@ -2737,22 +2786,21 @@ struct MainWindow::Impl {
             self->editSetPrePeak = createSeamlessEdit(hwnd, EDIT_SET_PREPEAK, self->settingsEditFont);
             return 0;
         case WM_DPICHANGED: {
-            self->handleDpiChanged(hwnd, wParam, lParam, self->rtSettings.ptr, &self->settingsEditFont,
+            self->handleDpiChanged(hwnd, wParam, lParam, self->surfSettings.rt.ptr, &self->settingsEditFont,
                                    {self->editSetLibDir, self->editSetBlock, self->editSetTrim, self->editSetPrefill,
                                     self->editSetSweepDB, self->editSetIRLen, self->editSetPrePeak});
             return 0;
         }
         case WM_SIZE:
-            self->syncTargetToWindow(hwnd, self->rtSettings.ptr);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_MOUSEMOVE:
-            self->hoverPtSettings = clientLParamToDip(hwnd, self->rtSettings.ptr, lParam);
+            self->hoverPtSettings = clientLParamToDip(hwnd, self->surfSettings.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_LBUTTONDOWN: {
-            self->syncDpiBeforeHitTest(hwnd, self->rtSettings.ptr);
-            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->rtSettings.ptr, lParam);
+            self->syncDpiBeforeHitTest(hwnd, self->surfSettings.rt.ptr);
+            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfSettings.rt.ptr, lParam);
             SetFocus(hwnd);
             for (auto it = self->settingsClicks.rbegin(); it != self->settingsClicks.rend(); ++it) {
                 if (pointInRect(ptDip.x, ptDip.y, it->rect)) {
@@ -2768,22 +2816,21 @@ struct MainWindow::Impl {
             return 0;
         case WM_CTLCOLOREDIT: {
             HDC hdc = reinterpret_cast<HDC>(wParam);
-            SetTextColor(hdc, RGB(236, 239, 244));
-            SetBkColor(hdc, RGB(16, 19, 24));
+            SetTextColor(hdc, RGB(255, 255, 255));
+            SetBkColor(hdc, RGB(7, 7, 7));
             return reinterpret_cast<LRESULT>(self->editBgBrush);
         }
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            self->paintGlobalSettings();
+            self->paintGlobalSettings(ps);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_ERASEBKGND:
             return 1;
         case WM_DESTROY:
-            self->rtSettings.reset();
-            self->brushSettings.reset();
+            self->surfSettings.resetAll();
             if (self->settingsEditFont) {
                 DeleteObject(self->settingsEditFont);
                 self->settingsEditFont = nullptr;
@@ -2813,20 +2860,19 @@ struct MainWindow::Impl {
             self->editOffOut = createSeamlessEdit(hwnd, EDIT_OFF_OUT, self->offlineEditFont);
             return 0;
         case WM_DPICHANGED:
-            self->handleDpiChanged(hwnd, wParam, lParam, self->rtOffline.ptr, &self->offlineEditFont,
+            self->handleDpiChanged(hwnd, wParam, lParam, self->surfOffline.rt.ptr, &self->offlineEditFont,
                                    {self->editOffSource, self->editOffOut});
             return 0;
         case WM_SIZE:
-            self->syncTargetToWindow(hwnd, self->rtOffline.ptr);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_MOUSEMOVE:
-            self->hoverPtOffline = clientLParamToDip(hwnd, self->rtOffline.ptr, lParam);
+            self->hoverPtOffline = clientLParamToDip(hwnd, self->surfOffline.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_LBUTTONDOWN: {
-            self->syncDpiBeforeHitTest(hwnd, self->rtOffline.ptr);
-            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->rtOffline.ptr, lParam);
+            self->syncDpiBeforeHitTest(hwnd, self->surfOffline.rt.ptr);
+            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfOffline.rt.ptr, lParam);
             SetFocus(hwnd);
             for (auto it = self->offlineClicks.rbegin(); it != self->offlineClicks.rend(); ++it) {
                 if (pointInRect(ptDip.x, ptDip.y, it->rect)) {
@@ -2842,22 +2888,21 @@ struct MainWindow::Impl {
             return 0;
         case WM_CTLCOLOREDIT: {
             HDC hdc = reinterpret_cast<HDC>(wParam);
-            SetTextColor(hdc, RGB(236, 239, 244));
-            SetBkColor(hdc, RGB(16, 19, 24));
+            SetTextColor(hdc, RGB(255, 255, 255));
+            SetBkColor(hdc, RGB(7, 7, 7));
             return reinterpret_cast<LRESULT>(self->editBgBrush);
         }
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            self->paintOfflineRender();
+            self->paintOfflineRender(ps);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_ERASEBKGND:
             return 1;
         case WM_DESTROY:
-            self->rtOffline.reset();
-            self->brushOffline.reset();
+            self->surfOffline.resetAll();
             if (self->offlineEditFont) {
                 DeleteObject(self->offlineEditFont);
                 self->offlineEditFont = nullptr;
@@ -2881,24 +2926,22 @@ struct MainWindow::Impl {
 
         switch (msg) {
         case WM_DPICHANGED:
-            self->handleDpiChanged(hwnd, wParam, lParam, self->rtLog.ptr, nullptr, {});
+            self->handleDpiChanged(hwnd, wParam, lParam, self->surfLog.rt.ptr, nullptr, {});
             return 0;
         case WM_SIZE:
-            self->syncTargetToWindow(hwnd, self->rtLog.ptr);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            self->paintLog();
+            self->paintLog(ps);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_ERASEBKGND:
             return 1;
         case WM_DESTROY:
-            self->rtLog.reset();
-            self->brushLog.reset();
+            self->surfLog.resetAll();
             self->hwndLog = nullptr;
             return 0;
         default:
@@ -2918,7 +2961,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
         return false;
     }
 
-    impl_->editBgBrush = CreateSolidBrush(RGB(16, 19, 24));
+    impl_->editBgBrush = CreateSolidBrush(RGB(7, 7, 7));
 
     auto registerClass = [&](const wchar_t* name, WNDPROC proc) {
         WNDCLASSEXW wc{};
@@ -2939,9 +2982,10 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     registerClass(L"IR16_OfflineWindow", Impl::offlineWndProc);
     registerClass(L"IR16_LogWindow", Impl::logWndProc);
 
+    constexpr DWORD kMainStyle = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
     const UINT sysDpi = GetDpiForSystem();
-    const SIZE initOuter = outerSizeForClientDip(1060.0f, 640.0f, WS_OVERLAPPEDWINDOW, 0, sysDpi);
-    impl_->hwndMain = CreateWindowExW(0, L"IR16_MainWindow", L"16ch IR Renderer", WS_OVERLAPPEDWINDOW,
+    const SIZE initOuter = outerSizeForClientDip(1060.0f, 640.0f, kMainStyle, 0, sysDpi);
+    impl_->hwndMain = CreateWindowExW(0, L"IR16_MainWindow", L"16ch IR Renderer", kMainStyle,
                                       CW_USEDEFAULT, CW_USEDEFAULT, initOuter.cx, initOuter.cy, nullptr, nullptr,
                                       hInstance, impl_.get());
     if (!impl_->hwndMain) {
@@ -2949,7 +2993,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     }
 
     const UINT actualDpi = dpiForWindow(impl_->hwndMain);
-    SIZE actualOuter = outerSizeForClientDip(1060.0f, 640.0f, WS_OVERLAPPEDWINDOW, 0, actualDpi);
+    SIZE actualOuter = outerSizeForClientDip(1060.0f, 640.0f, kMainStyle, 0, actualDpi);
     const RECT work = workAreaForWindow(impl_->hwndMain);
     actualOuter.cx = std::min<LONG>(actualOuter.cx, std::max<LONG>(320, work.right - work.left));
     actualOuter.cy = std::min<LONG>(actualOuter.cy, std::max<LONG>(240, work.bottom - work.top));
