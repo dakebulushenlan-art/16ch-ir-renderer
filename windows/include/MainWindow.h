@@ -1,4 +1,4 @@
-// MainWindow.h - Win32 + Direct2D/DirectWrite GUI for 16ch IR Renderer (main window + 3 popup windows).
+// MainWindow.h - Win32 + Direct2D/DirectWrite GUI for 16ch IR Renderer (main window + secondary tool windows).
 #pragma once
 
 #ifndef WIN32_LEAN_AND_MEAN
