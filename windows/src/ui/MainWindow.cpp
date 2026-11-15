@@ -371,27 +371,53 @@ struct Tri3D {
     bool doubleSided = false;
 };
 
+struct SpeakerVisualState {
+    float peak = 0.0f;
+    bool muted = false;
+    bool soloed = false;
+};
+
+const char* kSpeakerNames[16] = {"L",  "R",  "C",   "LFE", "Ls",  "Rs",  "Lrs", "Rrs",
+                                 "Lw", "Rw", "Ltf", "Rtf", "Ltm", "Rtm", "Ltr", "Rtr"};
+
+D2D1_COLOR_F lerpColor(D2D1_COLOR_F a, D2D1_COLOR_F b, float t) {
+    const float u = std::clamp(t, 0.0f, 1.0f);
+    return D2D1::ColorF(a.r + (b.r - a.r) * u, a.g + (b.g - a.g) * u, a.b + (b.b - a.b) * u,
+                        a.a + (b.a - a.a) * u);
+}
+
 class Head3DMesh {
 public:
     Head3DMesh() { build(); }
 
-    void render(ID2D1Factory* factory, ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush,
+    void render(ID2D1Factory* factory, ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, IDWriteTextFormat* labelFmt,
                 const D2D1_RECT_F& rect, double yawDeg, double pitchDeg, double rollDeg, bool active,
-                float orbitYaw, float orbitPitch) const {
-        rt->FillRoundedRectangle(D2D1::RoundedRect(rect, 6.0f, 6.0f), brushWithColor(brush, rgba(kColWell)));
+                float orbitYaw, float orbitPitch, const std::array<SpeakerVisualState, 16>& speakers) const {
+        brush->SetColor(rgba(kColWell));
+        rt->FillRoundedRectangle(D2D1::RoundedRect(rect, 6.0f, 6.0f), brush);
 
-        const float rx = static_cast<float>(-pitchDeg * kPi / 180.0);
-        const float ry = static_cast<float>(yawDeg * kPi / 180.0);
-        const float rz = static_cast<float>(rollDeg * kPi / 180.0);
+        // Aerospace YXZ pose: roll(+Z) -> pitch(-X lifts nose UP) -> yaw(+Y turns nose RIGHT toward R).
+        const float pitchRad = static_cast<float>(-pitchDeg * kPi / 180.0);
+        const float yawRad = static_cast<float>(yawDeg * kPi / 180.0);
+        const float rollRad = static_cast<float>(rollDeg * kPi / 180.0);
+        auto applyHeadPose = [&](Vec3 v) -> Vec3 {
+            v = rotZ(v, rollRad);
+            v = rotX(v, pitchRad);
+            v = rotY(v, yawRad);
+            return v;
+        };
 
-        const Vec3 target{0.0f, 0.50f, 0.0f};
-        Vec3 camOffset = rotX({0.0f, 0.0f, 4.25f}, orbitPitch);
+        const Vec3 headCenter{0.0f, 0.34f, 0.0f};
+        const Vec3 target{0.0f, 0.44f, 0.08f};
+        Vec3 camOffset = rotX({0.0f, 0.0f, -4.85f}, orbitPitch);
         camOffset = rotY(camOffset, orbitYaw);
         const Vec3 camPos = target + camOffset;
         const Vec3 camForward = normalize3(target - camPos);
         const Vec3 worldUp{0.0f, 1.0f, 0.0f};
-        const Vec3 camRight = normalize3(cross3(camForward, worldUp));
-        const Vec3 camUp = normalize3(cross3(camRight, camForward));
+        Vec3 camRight = cross3(worldUp, camForward);
+        if (dot3(camRight, camRight) < 1e-5f) camRight = {1.0f, 0.0f, 0.0f};
+        camRight = normalize3(camRight);
+        const Vec3 camUp = normalize3(cross3(camForward, camRight));
 
         auto toCam = [&](Vec3 w) -> Vec3 {
             const Vec3 d = w - camPos;
@@ -401,38 +427,216 @@ public:
         const float h = std::max(1.0f, rect.bottom - rect.top);
         const float w = std::max(1.0f, rect.right - rect.left);
         const float cx = rect.left + w * 0.5f;
-        const float cy = rect.top + h * 0.5f;
-        const float pixelsPerUnit = std::min(h, w * 0.85f) / 4.0f;
+        const float cy = rect.top + h * 0.52f;
+        const float pixelsPerUnit = std::min(h, w * 0.92f) / 3.55f;
 
+        auto perspScale = [&](float cz) -> float {
+            return 4.85f / std::max(1.4f, cz);
+        };
         auto project = [&](Vec3 c) -> D2D1_POINT_2F {
-            return {cx + c.x * pixelsPerUnit, cy - c.y * pixelsPerUnit};
+            const float p = perspScale(c.z);
+            return {cx + c.x * pixelsPerUnit * p, cy - c.y * pixelsPerUnit * p};
         };
 
+        rt->PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+        // 1. Subtle Dolby Atmos studio wireframe room, floor grid, and listening horizon ring
+        const float hx = 1.62f;
+        const float yFloor = -0.32f;
+        const float yEar = 0.34f;
+        const float yCeil = 1.28f;
+        const float zBack = -1.45f;
+        const float zFront = 1.55f;
+
+        // Faint floor plane fill
+        {
+            ComPtr<ID2D1PathGeometry> geo;
+            ComPtr<ID2D1GeometrySink> sink;
+            if (SUCCEEDED(factory->CreatePathGeometry(geo.put())) && geo && SUCCEEDED(geo->Open(sink.put())) && sink) {
+                sink->BeginFigure(project(toCam({-hx, yFloor, zBack})), D2D1_FIGURE_BEGIN_FILLED);
+                sink->AddLine(project(toCam({hx, yFloor, zBack})));
+                sink->AddLine(project(toCam({hx, yFloor, zFront})));
+                sink->AddLine(project(toCam({-hx, yFloor, zFront})));
+                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                sink->Close();
+                brush->SetColor(rgba(0x141414, 0.90f));
+                rt->FillGeometry(geo.ptr, brush);
+            }
+        }
+
+        // Studio floor grid lines
+        brush->SetColor(rgba(0x232323));
+        for (int g = -2; g <= 2; ++g) {
+            const float gx = hx * static_cast<float>(g) / 2.5f;
+            rt->DrawLine(project(toCam({gx, yFloor, zBack})), project(toCam({gx, yFloor, zFront})), brush, 0.8f);
+            const float gz = zBack + (zFront - zBack) * (static_cast<float>(g + 2) / 4.0f);
+            rt->DrawLine(project(toCam({-hx, yFloor, gz})), project(toCam({hx, yFloor, gz})), brush, 0.8f);
+        }
+
+        // Outer room wireframe cage (ear-level + ceiling + corners)
+        auto drawSeg = [&](Vec3 a, Vec3 b, D2D1_COLOR_F col, float width = 1.0f) {
+            const Vec3 ca = toCam(a);
+            const Vec3 cb = toCam(b);
+            if (ca.z <= 0.3f || cb.z <= 0.3f) return;
+            brush->SetColor(col);
+            rt->DrawLine(project(ca), project(cb), brush, width);
+        };
+
+        const D2D1_COLOR_F cageCol = rgba(0x2C2C2C);
+        const D2D1_COLOR_F frontWallCol = rgba(0x3D3D3D);
+        // Floor rectangle
+        drawSeg({-hx, yFloor, zBack}, {hx, yFloor, zBack}, cageCol);
+        drawSeg({hx, yFloor, zBack}, {hx, yFloor, zFront}, cageCol);
+        drawSeg({hx, yFloor, zFront}, {-hx, yFloor, zFront}, frontWallCol);
+        drawSeg({-hx, yFloor, zFront}, {-hx, yFloor, zBack}, cageCol);
+        // Ceiling rectangle
+        drawSeg({-hx, yCeil, zBack}, {hx, yCeil, zBack}, cageCol);
+        drawSeg({hx, yCeil, zBack}, {hx, yCeil, zFront}, cageCol);
+        drawSeg({hx, yCeil, zFront}, {-hx, yCeil, zFront}, frontWallCol);
+        drawSeg({-hx, yCeil, zFront}, {-hx, yCeil, zBack}, cageCol);
+        // Corner pillars
+        drawSeg({-hx, yFloor, zBack}, {-hx, yCeil, zBack}, cageCol);
+        drawSeg({hx, yFloor, zBack}, {hx, yCeil, zBack}, cageCol);
+        drawSeg({-hx, yFloor, zFront}, {-hx, yCeil, zFront}, frontWallCol);
+        drawSeg({hx, yFloor, zFront}, {hx, yCeil, zFront}, frontWallCol);
+        // Subtle front screen outline
+        drawSeg({-1.10f, 0.04f, zFront}, {1.10f, 0.04f, zFront}, rgba(0x303030), 0.9f);
+        drawSeg({-1.10f, 0.92f, zFront}, {1.10f, 0.92f, zFront}, rgba(0x303030), 0.9f);
+        drawSeg({-1.10f, 0.04f, zFront}, {-1.10f, 0.92f, zFront}, rgba(0x303030), 0.9f);
+        drawSeg({1.10f, 0.04f, zFront}, {1.10f, 0.92f, zFront}, rgba(0x303030), 0.9f);
+
+        // Ear-level circular sweet-spot horizon ring + 0 deg front tick
+        constexpr int kRingSegs = 36;
+        const float ringR = 0.88f;
+        for (int s = 0; s < kRingSegs; ++s) {
+            const float a0 = 2.0f * kPi * static_cast<float>(s) / static_cast<float>(kRingSegs);
+            const float a1 = 2.0f * kPi * static_cast<float>(s + 1) / static_cast<float>(kRingSegs);
+            drawSeg({std::sin(a0) * ringR, yEar, std::cos(a0) * ringR},
+                    {std::sin(a1) * ringR, yEar, std::cos(a1) * ringR}, rgba(0x282828), 0.9f);
+        }
+        drawSeg({0.0f, yEar, ringR * 0.88f}, {0.0f, yEar, zFront}, rgba(0x383838), 0.9f);
+
+        // 2. Prepare 16 9.1.6 speakers with live meter intensity & depth
+        struct SpeakerDraw {
+            int index = 0;
+            Vec3 worldPos{};
+            Vec3 camPos{};
+            float glow = 0.0f;
+            bool muted = false;
+            bool soloed = false;
+            bool isHeight = false;
+            D2D1_COLOR_F fillCol{};
+            D2D1_COLOR_F edgeCol{};
+            D2D1_COLOR_F glowCol{};
+        };
+
+        std::array<SpeakerDraw, 16> spkList{};
+        for (int i = 0; i < 16; ++i) {
+            spkList[i].index = i;
+            spkList[i].worldPos = speakerWorldPositions_[static_cast<size_t>(i)];
+            spkList[i].camPos = toCam(spkList[i].worldPos);
+            spkList[i].isHeight = (i >= 10 && i <= 15);
+            const SpeakerVisualState& vs = speakers[static_cast<size_t>(i)];
+            spkList[i].muted = vs.muted;
+            spkList[i].soloed = vs.soloed;
+
+            const float db = peakToDb(vs.peak);
+            const float norm = std::clamp((db + 54.0f) / 54.0f, 0.0f, 1.0f);
+            const float glow = vs.muted ? 0.0f : std::pow(norm, 0.72f);
+            spkList[i].glow = glow;
+
+            if (vs.muted) {
+                spkList[i].fillCol = rgba(0x101010);
+                spkList[i].edgeCol = rgba(0x4E2222);
+                spkList[i].glowCol = rgba(0x000000, 0.0f);
+            } else if (glow > 0.02f) {
+                D2D1_COLOR_F activeCore = rgba(kColAccent);
+                if (db > -3.0f) {
+                    activeCore = lerpColor(rgba(kColAmber), rgba(kColRed), std::clamp((db + 3.0f) / 3.0f, 0.0f, 1.0f));
+                } else if (db > -12.0f) {
+                    activeCore = lerpColor(rgba(0x00A8FF), rgba(kColGreen), std::clamp((db + 12.0f) / 9.0f, 0.0f, 1.0f));
+                } else {
+                    activeCore = lerpColor(rgba(0x005BB8), rgba(0x2EB8FF), std::clamp((db + 48.0f) / 36.0f, 0.0f, 1.0f));
+                }
+                spkList[i].fillCol = lerpColor(rgba(0x1B1B1B), activeCore, 0.35f + 0.65f * glow);
+                spkList[i].edgeCol = vs.soloed ? rgba(kColAmber) : lerpColor(rgba(0x666666), rgba(0xFFFFFF), 0.35f + 0.55f * glow);
+                spkList[i].glowCol = activeCore;
+                spkList[i].glowCol.a = 0.14f + 0.34f * glow;
+            } else {
+                spkList[i].fillCol = rgba(0x161616);
+                spkList[i].edgeCol = vs.soloed ? rgba(kColAmber) : rgba(0x424242);
+                spkList[i].glowCol = rgba(0x000000, 0.0f);
+            }
+
+            // Height drop-anchor stem down to floor (classic Dolby height position cue)
+            if (spkList[i].isHeight) {
+                const D2D1_COLOR_F stemCol =
+                    (glow > 0.05f && !vs.muted)
+                        ? D2D1::ColorF(spkList[i].glowCol.r, spkList[i].glowCol.g, spkList[i].glowCol.b,
+                                       0.18f + 0.25f * glow)
+                        : rgba(0x262626);
+                drawSeg(spkList[i].worldPos, {spkList[i].worldPos.x, yFloor, spkList[i].worldPos.z}, stemCol, 0.85f);
+            }
+        }
+
+        // Depth sort speakers back-to-front relative to camera
+        std::sort(spkList.begin(), spkList.end(),
+                  [](const SpeakerDraw& a, const SpeakerDraw& b) { return a.camPos.z > b.camPos.z; });
+
+        const float headDepth = toCam(headCenter).z;
+        auto drawSpeakerItem = [&](const SpeakerDraw& sp) {
+            if (sp.camPos.z <= 0.4f) return;
+            const D2D1_POINT_2F p = project(sp.camPos);
+            const float scaleP = perspScale(sp.camPos.z);
+            const float boxHalf = (sp.index == 3 ? 6.2f : 5.4f) * std::clamp(scaleP, 0.72f, 1.35f);
+
+            if (sp.glow > 0.03f && !sp.muted) {
+                const float haloR = boxHalf * (1.7f + 0.9f * sp.glow);
+                brush->SetColor(sp.glowCol);
+                rt->FillEllipse(D2D1::Ellipse(p, haloR, haloR), brush);
+            }
+
+            const D2D1_RECT_F box = {p.x - boxHalf, p.y - boxHalf, p.x + boxHalf, p.y + boxHalf};
+            brush->SetColor(sp.fillCol);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(box, 2.0f, 2.0f), brush);
+            brush->SetColor(sp.edgeCol);
+            rt->DrawRoundedRectangle(D2D1::RoundedRect(box, 2.0f, 2.0f), brush, sp.soloed ? 1.5f : 1.0f);
+
+            if (labelFmt) {
+                const D2D1_COLOR_F txtCol = sp.muted
+                                                ? rgba(0x555555)
+                                                : (sp.glow > 0.08f ? rgba(0xFFFFFF) : rgba(0x888888));
+                brush->SetColor(txtCol);
+                labelFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+                labelFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                labelFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+                const std::wstring wName = utf8ToWide(kSpeakerNames[sp.index]);
+                const D2D1_RECT_F lblRc = {p.x - 22.0f, box.bottom + 1.0f, p.x + 22.0f, box.bottom + 13.0f};
+                rt->DrawTextW(wName.c_str(), static_cast<UINT32>(wName.size()), labelFmt, lblRc, brush);
+            }
+        };
+
+        // Render speakers farther than the listener head first
+        for (const auto& sp : spkList) {
+            if (sp.camPos.z > headDepth) drawSpeakerItem(sp);
+        }
+
+        // 3. Render listener head mesh + directional aim ray at sweet spot
         struct DrawTri {
             D2D1_POINT_2F p0, p1, p2;
             float depth;
             D2D1_COLOR_F color;
         };
         std::vector<DrawTri> drawList;
-        drawList.reserve(roomTris_.size() + headTris_.size());
+        drawList.reserve(headTris_.size());
 
-        const float roomAlphaScale = active ? 0.72f : 0.42f;
-        for (const auto& t : roomTris_) {
-            const Vec3 ca = toCam(t.a);
-            const Vec3 cb = toCam(t.b);
-            const Vec3 cc = toCam(t.c);
-            D2D1_COLOR_F col = t.baseColor;
-            col.a *= roomAlphaScale;
-            drawList.push_back({project(ca), project(cb), project(cc), (ca.z + cb.z + cc.z) / 3.0f, col});
-        }
-
-        const Vec3 keyDir = normalize3({-1.8f, 2.2f, 2.8f});
-        const Vec3 fillDir = normalize3({1.8f, 1.0f, 1.8f});
+        const Vec3 keyDir = normalize3({-1.6f, 2.4f, -1.8f});
+        const Vec3 fillDir = normalize3({1.8f, 1.0f, 1.5f});
 
         for (const auto& t : headTris_) {
-            const Vec3 wa = applyEulerXYZ(t.a, rx, ry, rz) * 1.18f;
-            const Vec3 wb = applyEulerXYZ(t.b, rx, ry, rz) * 1.18f;
-            const Vec3 wc = applyEulerXYZ(t.c, rx, ry, rz) * 1.18f;
+            const Vec3 wa = applyHeadPose(t.a) + headCenter;
+            const Vec3 wb = applyHeadPose(t.b) + headCenter;
+            const Vec3 wc = applyHeadPose(t.c) + headCenter;
             const Vec3 ca = toCam(wa);
             const Vec3 cb = toCam(wb);
             const Vec3 cc = toCam(wc);
@@ -447,9 +651,9 @@ public:
             if (!t.unlit) {
                 const float k = std::max(0.0f, dot3(normalW, keyDir));
                 const float f = std::max(0.0f, dot3(normalW, fillDir));
-                shade = std::min(1.05f, 0.28f + 0.65f * k + 0.20f * f);
+                shade = std::min(1.08f, 0.30f + 0.62f * k + 0.22f * f);
             }
-            const float headTint = active ? 1.0f : 0.68f;
+            const float headTint = active ? 1.0f : 0.72f;
             D2D1_COLOR_F col{t.baseColor.r * shade * headTint, t.baseColor.g * shade * headTint,
                              t.baseColor.b * shade * headTint, t.baseColor.a};
             drawList.push_back({project(ca), project(cb), project(cc), (ca.z + cb.z + cc.z) / 3.0f, col});
@@ -457,8 +661,6 @@ public:
 
         std::sort(drawList.begin(), drawList.end(),
                   [](const DrawTri& x, const DrawTri& y) { return x.depth > y.depth; });
-
-        rt->PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
         for (const auto& dt : drawList) {
             ComPtr<ID2D1PathGeometry> geo;
@@ -473,12 +675,20 @@ public:
             rt->FillGeometry(geo.ptr, brushWithColor(brush, dt.color));
         }
 
-        const D2D1_COLOR_F edgeCol = rgba(0x787878, active ? 0.50f : 0.25f);
-        ID2D1SolidColorBrush* edgeBrush = brushWithColor(brush, edgeCol);
-        for (const auto& e : roomEdges_) {
-            const Vec3 ca = toCam(e.first);
-            const Vec3 cb = toCam(e.second);
-            rt->DrawLine(project(ca), project(cb), edgeBrush, 1.0f);
+        // Forward gaze sightline beam extending from nose toward front speaker arc
+        const Vec3 rayStart = applyHeadPose({0.0f, 0.04f, 0.28f}) + headCenter;
+        const Vec3 rayEnd = applyHeadPose({0.0f, 0.04f, 1.32f}) + headCenter;
+        drawSeg(rayStart, rayEnd, active ? rgba(kColAccent, 0.90f) : rgba(0x707070, 0.55f), active ? 1.6f : 1.1f);
+        const Vec3 rayEndCam = toCam(rayEnd);
+        if (rayEndCam.z > 0.4f) {
+            const D2D1_POINT_2F tipPt = project(rayEndCam);
+            brush->SetColor(active ? rgba(kColAccent) : rgba(0x888888));
+            rt->FillEllipse(D2D1::Ellipse(tipPt, 2.8f, 2.8f), brush);
+        }
+
+        // Render speakers closer than the listener head on top
+        for (const auto& sp : spkList) {
+            if (sp.camPos.z <= headDepth) drawSpeakerItem(sp);
         }
 
         rt->PopAxisAlignedClip();
@@ -510,8 +720,8 @@ private:
                 const Vec3 p1 = pt(i + 1, j);
                 const Vec3 p2 = pt(i + 1, j + 1);
                 const Vec3 p3 = pt(i, j + 1);
-                if (i != 0) out.push_back({p0, p2, p3, col, false, false});
-                if (i + 1 != stacks) out.push_back({p0, p1, p2, col, false, false});
+                if (i != 0) out.push_back({p0, p3, p2, col, false, false});
+                if (i + 1 != stacks) out.push_back({p0, p2, p1, col, false, false});
             }
         }
     }
@@ -539,7 +749,7 @@ private:
             const Vec3 b1{center.x + radius * std::cos(a1), y0, center.z + radius * std::sin(a1)};
             const Vec3 t0{b0.x, y1, b0.z};
             const Vec3 t1{b1.x, y1, b1.z};
-            addQuad(out, b0, b1, t1, t0, col);
+            addQuad(out, b0, t0, t1, b1, col);
         }
     }
 
@@ -556,48 +766,41 @@ private:
     }
 
     void build() {
-        const float hx = 3.35f * 0.5f;
-        const float hy = 1.78f * 0.5f;
-        const float hz = 2.65f * 0.5f;
-        const float cy = 0.38f;
-        const float y0 = cy - hy;
-        const float y1 = cy + hy;
+        const float yEar = 0.34f;
+        const float yCeil = 1.28f;
+        speakerWorldPositions_ = {{
+            {-0.88f, yEar, 1.50f},   // 0 L (-30)
+            {0.88f, yEar, 1.50f},    // 1 R (+30)
+            {0.00f, yEar, 1.50f},    // 2 C (0)
+            {-0.42f, -0.18f, 1.46f}, // 3 LFE
+            {-1.58f, yEar, -0.46f},  // 4 Ls (-110)
+            {1.58f, yEar, -0.46f},   // 5 Rs (+110)
+            {-0.84f, yEar, -1.40f},  // 6 Lrs (-150)
+            {0.84f, yEar, -1.40f},   // 7 Rrs (+150)
+            {-1.58f, yEar, 0.86f},   // 8 Lw (-60)
+            {1.58f, yEar, 0.86f},    // 9 Rw (+60)
+            {-1.08f, yCeil, 0.96f},  // 10 Ltf (-45, +45)
+            {1.08f, yCeil, 0.96f},   // 11 Rtf (+45, +45)
+            {-1.08f, yCeil, 0.04f},  // 12 Ltm (-90, +45)
+            {1.08f, yCeil, 0.04f},   // 13 Rtm (+90, +45)
+            {-1.08f, yCeil, -0.92f}, // 14 Ltr (-135, +45)
+            {1.08f, yCeil, -0.92f},  // 15 Rtr (+135, +45)
+        }};
 
-        addQuad(roomTris_, {-hx, y0, -hz}, {hx, y0, -hz}, {hx, y0, hz}, {-hx, y0, hz},
-                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.16f), true, true);
-        addQuad(roomTris_, {-hx, y1, -hz}, {hx, y1, -hz}, {hx, y1, hz}, {-hx, y1, hz},
-                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.05f), true, true);
-        addQuad(roomTris_, {-hx, y0, -hz}, {hx, y0, -hz}, {hx, y1, -hz}, {-hx, y1, -hz},
-                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.12f), true, true);
-        addQuad(roomTris_, {-hx, y0, hz}, {hx, y0, hz}, {hx, y1, hz}, {-hx, y1, hz},
-                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.07f), true, true);
-        addQuad(roomTris_, {-hx, y0, -hz}, {-hx, y0, hz}, {-hx, y1, hz}, {-hx, y1, -hz},
-                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.10f), true, true);
-        addQuad(roomTris_, {hx, y0, -hz}, {hx, y0, hz}, {hx, y1, hz}, {hx, y1, -hz},
-                D2D1::ColorF(0.50f, 0.50f, 0.50f, 0.10f), true, true);
-
-        const Vec3 c[8] = {{-hx, y0, -hz}, {hx, y0, -hz}, {hx, y0, hz}, {-hx, y0, hz},
-                           {-hx, y1, -hz}, {hx, y1, -hz}, {hx, y1, hz}, {-hx, y1, hz}};
-        const int idx[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6},
-                                {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-        for (const auto& pair : idx) {
-            roomEdges_.push_back({c[pair[0]], c[pair[1]]});
-        }
-
-        const D2D1_COLOR_F headColor = D2D1::ColorF(0.80f, 0.80f, 0.80f, 1.0f);
-        const D2D1_COLOR_F accentBlue = D2D1::ColorF(0.06f, 0.56f, 1.00f, 1.0f);
-        addEllipsoid(headTris_, {0.0f, 0.74f, 0.0f}, {0.27f * 0.86f, 0.27f * 1.12f, 0.27f * 0.82f}, headColor, 10, 16);
-        addBox(headTris_, {0.0f, 0.48f, 0.02f}, {0.16f, 0.11f, 0.15f}, headColor);
-        addCylinder(headTris_, {0.0f, 0.25f, -0.02f}, 0.13f, 0.34f, headColor, 12);
-        addNoseCone(headTris_, {0.0f, 0.70f, 0.19f}, 0.055f, 0.17f, accentBlue, 12);
-        addEllipsoid(headTris_, {-0.25f, 0.70f, 0.0f}, {0.075f * 0.62f, 0.075f * 1.15f, 0.075f * 0.32f}, headColor, 6, 8);
-        addEllipsoid(headTris_, {0.25f, 0.70f, 0.0f}, {0.075f * 0.62f, 0.075f * 1.15f, 0.075f * 0.32f}, headColor, 6, 8);
-        addEllipsoid(headTris_, {-0.268f, 0.70f, 0.004f}, {0.015f, 0.044f, 0.024f}, accentBlue, 5, 8);
-        addEllipsoid(headTris_, {0.268f, 0.70f, 0.004f}, {0.015f, 0.044f, 0.024f}, accentBlue, 5, 8);
+        // Sculpted Dolby-style listener head centered at local origin (0, 0, 0), facing +Z
+        const D2D1_COLOR_F headColor = D2D1::ColorF(0.76f, 0.76f, 0.76f, 1.0f);
+        const D2D1_COLOR_F bandColor = D2D1::ColorF(0.28f, 0.28f, 0.28f, 1.0f);
+        const D2D1_COLOR_F accentBlue = D2D1::ColorF(0.02f, 0.55f, 1.00f, 1.0f);
+        addEllipsoid(headTris_, {0.0f, 0.05f, 0.0f}, {0.20f, 0.26f, 0.21f}, headColor, 10, 16);
+        addCylinder(headTris_, {0.0f, -0.25f, -0.01f}, 0.095f, 0.20f, bandColor, 12);
+        addNoseCone(headTris_, {0.0f, 0.02f, 0.16f}, 0.046f, 0.14f, accentBlue, 12);
+        addEllipsoid(headTris_, {-0.205f, 0.02f, 0.0f}, {0.042f, 0.095f, 0.072f}, bandColor, 7, 10);
+        addEllipsoid(headTris_, {0.205f, 0.02f, 0.0f}, {0.042f, 0.095f, 0.072f}, bandColor, 7, 10);
+        addEllipsoid(headTris_, {-0.222f, 0.02f, 0.0f}, {0.014f, 0.052f, 0.040f}, accentBlue, 6, 8);
+        addEllipsoid(headTris_, {0.222f, 0.02f, 0.0f}, {0.014f, 0.052f, 0.040f}, accentBlue, 6, 8);
     }
 
-    std::vector<Tri3D> roomTris_;
-    std::vector<std::pair<Vec3, Vec3>> roomEdges_;
+    std::array<Vec3, 16> speakerWorldPositions_{};
     std::vector<Tri3D> headTris_;
 };
 
@@ -937,9 +1140,6 @@ void positionEditInsideWell(HWND edit, float scale, float wellL, float wellT, fl
     }
 }
 
-const char* kSpeakerNames[16] = {"L",  "R",  "C",   "LFE", "Ls",  "Rs",  "Lrs", "Rrs",
-                                 "Lw", "Rw", "Ltf", "Rtf", "Ltm", "Rtm", "Ltr", "Rtr"};
-
 bool isHeightChannel(int idx) {
     return idx >= 10 && idx <= 15;
 }
@@ -1105,12 +1305,12 @@ struct MainWindow::Impl {
     HWND editRoll = nullptr;
     bool suppressingEditEvents = false;
 
-    // 3D viewport orbit state
+    // 3D viewport orbit state (default: Dolby behind-and-above 3/4 studio room angle)
     D2D1_RECT_F headViewportRect{};
     bool draggingHead = false;
     POINT lastDragPt{};
-    float orbitYaw = -0.46f;
-    float orbitPitch = -0.20f;
+    float orbitYaw = 0.28f;
+    float orbitPitch = 0.48f;
 
     // Secondary Window: Measurement
     HWND hwndMeas = nullptr;
@@ -1851,18 +2051,35 @@ struct MainWindow::Impl {
         try { pitch = std::stod(st.headTrackingPitch); } catch (...) {}
         try { roll = std::stod(st.headTrackingRoll); } catch (...) {}
 
-        headMesh.render(d2d.factory.ptr, rtMain.ptr, brushMain.ptr, headViewportRect, yaw, pitch, roll,
-                        st.headTrackingEnabled, orbitYaw, orbitPitch);
+        std::array<SpeakerVisualState, 16> speakerVis{};
+        for (size_t i = 0; i < 16; ++i) {
+            speakerVis[i].peak = inputMeters[i].displayPeak;
+            speakerVis[i].muted = (i < st.monitorChannelMutes.size()) && st.monitorChannelMutes[i];
+            speakerVis[i].soloed = (i < st.monitorChannelSolos.size()) && st.monitorChannelSolos[i];
+        }
+
+        headMesh.render(d2d.factory.ptr, rtMain.ptr, brushMain.ptr, d2d.fontMicro.ptr, headViewportRect, yaw, pitch,
+                        roll, st.headTrackingEnabled, orbitYaw, orbitPitch, speakerVis);
         brushMain->SetColor(rgba(kColBorderSubtle));
         rtMain->DrawRoundedRectangle(D2D1::RoundedRect(headViewportRect, 6.0f, 6.0f), brushMain.ptr, 1.0f);
 
-        // Understated corner telemetry inside viewport
+        // Understated Dolby-style corner HUD overlays inside 3D room viewport
+        drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr,
+                 st.headTrackingEnabled ? "9.1.6 ROOM · LIVE" : "9.1.6 ROOM · BYPASS",
+                 {headViewportRect.left + 10.0f, headViewportRect.top + 6.0f, headViewportRect.left + 150.0f,
+                  headViewportRect.top + 20.0f},
+                 st.headTrackingEnabled ? rgba(kColAccent) : rgba(kColTextMuted));
+        drawText(rtMain.ptr, d2d.fontMicro.ptr, brushMain.ptr, "拖拽视角 · 双击复位",
+                 {headViewportRect.right - 130.0f, headViewportRect.top + 6.0f, headViewportRect.right - 10.0f,
+                  headViewportRect.top + 20.0f},
+                 rgba(kColTextMuted), DWRITE_TEXT_ALIGNMENT_TRAILING);
+
         char yprBuf[96];
         std::snprintf(yprBuf, sizeof(yprBuf), "YAW %+6.1f°   PITCH %+6.1f°   ROLL %+6.1f°", yaw, pitch, roll);
         drawText(rtMain.ptr, d2d.fontMono.ptr, brushMain.ptr, yprBuf,
-                 {headViewportRect.left + 10.0f, headViewportRect.bottom - 24.0f, headViewportRect.right - 10.0f,
-                  headViewportRect.bottom - 6.0f},
-                 st.headTrackingEnabled ? rgba(kColTextPrimary, 0.9f) : rgba(kColTextMuted));
+                 {headViewportRect.left + 10.0f, headViewportRect.bottom - 22.0f, headViewportRect.right - 10.0f,
+                  headViewportRect.bottom - 5.0f},
+                 st.headTrackingEnabled ? rgba(kColTextPrimary, 0.92f) : rgba(kColTextSecondary));
 
         // Compact tracking controls below viewport
         float hy = headViewportRect.bottom + 10.0f;
@@ -2545,6 +2762,17 @@ struct MainWindow::Impl {
             }
             return 0;
         }
+        case WM_LBUTTONDBLCLK: {
+            self->syncDpiBeforeHitTest(hwnd, self->surfMain.rt.ptr);
+            const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfMain.rt.ptr, lParam);
+            if (pointInRect(ptDip.x, ptDip.y, self->headViewportRect)) {
+                self->orbitYaw = 0.28f;
+                self->orbitPitch = 0.48f;
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            break;
+        }
         case WM_MOUSEMOVE: {
             if (!self->trackingMouseMain) {
                 TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
@@ -2558,7 +2786,7 @@ struct MainWindow::Impl {
                 const float dy = static_cast<float>(pt.y - self->lastDragPt.y) / scale;
                 self->lastDragPt = pt;
                 self->orbitYaw += dx * 0.008f;
-                self->orbitPitch = std::max(-0.55f, std::min(0.45f, self->orbitPitch + dy * 0.006f));
+                self->orbitPitch = std::max(-0.20f, std::min(1.30f, self->orbitPitch + dy * 0.006f));
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
@@ -2966,7 +3194,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     auto registerClass = [&](const wchar_t* name, WNDPROC proc) {
         WNDCLASSEXW wc{};
         wc.cbSize = sizeof(wc);
-        wc.style = CS_HREDRAW | CS_VREDRAW;
+        wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
         wc.lpfnWndProc = proc;
         wc.hInstance = hInstance;
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
