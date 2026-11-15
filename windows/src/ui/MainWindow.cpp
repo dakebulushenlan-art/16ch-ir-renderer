@@ -2974,7 +2974,15 @@ struct MainWindow::Impl {
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
-            break;
+            // Treat rapid second clicks outside the 3D viewport as normal clicks so S/M/buttons never swallow input
+            SetFocus(hwnd);
+            for (auto it = self->mainClicks.rbegin(); it != self->mainClicks.rend(); ++it) {
+                if (pointInRect(ptDip.x, ptDip.y, it->rect)) {
+                    it->onClick();
+                    break;
+                }
+            }
+            return 0;
         }
         case WM_MOUSEMOVE: {
             if (!self->trackingMouseMain) {
@@ -3100,6 +3108,7 @@ struct MainWindow::Impl {
             self->hoverPtMeas = clientLParamToDip(hwnd, self->surfMeas.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
+        case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
             self->syncDpiBeforeHitTest(hwnd, self->surfMeas.rt.ptr);
             const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfMeas.rt.ptr, lParam);
@@ -3165,6 +3174,7 @@ struct MainWindow::Impl {
             self->hoverPtSolo = clientLParamToDip(hwnd, self->surfSolo.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
+        case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
             self->syncDpiBeforeHitTest(hwnd, self->surfSolo.rt.ptr);
             const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfSolo.rt.ptr, lParam);
@@ -3229,6 +3239,7 @@ struct MainWindow::Impl {
             self->hoverPtSettings = clientLParamToDip(hwnd, self->surfSettings.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
+        case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
             self->syncDpiBeforeHitTest(hwnd, self->surfSettings.rt.ptr);
             const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfSettings.rt.ptr, lParam);
@@ -3301,6 +3312,7 @@ struct MainWindow::Impl {
             self->hoverPtOffline = clientLParamToDip(hwnd, self->surfOffline.rt.ptr, lParam);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
+        case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
             self->syncDpiBeforeHitTest(hwnd, self->surfOffline.rt.ptr);
             const D2D1_POINT_2F ptDip = clientLParamToDip(hwnd, self->surfOffline.rt.ptr, lParam);
