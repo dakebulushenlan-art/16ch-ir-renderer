@@ -1,6 +1,6 @@
 # 16ch IR Renderer
 
-一个 macOS SwiftUI GUI 工具，用于测量、管理和加载 16 声道双耳 IR，并进行实时或离线双耳渲染。
+一个跨平台（macOS SwiftUI & Windows x64 C++17 Direct2D/WASAPI）GUI 工具，用于测量、管理和加载 16 声道（9.1.6）双耳 IR，并进行实时或离线双耳渲染。
 
 ## 功能
 
@@ -37,7 +37,19 @@
 
 ## 构建与运行
 
-当前源码为 macOS 版本，最低 macOS 13，构建需要 Swift 6 工具链和 Apple SDK。
+### Windows x64（当前分支）
+
+Windows 版本位于 `windows/`，采用原生 Win32 + Direct2D / DirectWrite UI、WASAPI（兼容 16ch 虚拟 ASIO 桥接与 Quest OpenXR OSC 头追桥接）。构建需要 Visual Studio 2022（MSVC v143 / C++17）、Windows 11 SDK 与 CMake：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
+```
+
+打包产物位于 `dist/16ch-IR-Renderer-Windows/`（含 `16ch IR Renderer.exe`、`ir16_virtual_asio.dll`、`quest-osc-bridge.exe` 及自动单元测试验证）。
+
+### macOS（`main` 分支）
+
+macOS 版本最低 macOS 13，构建需要 Swift 6 工具链和 Apple SDK。
 在仓库根目录运行：
 
 ```bash
@@ -46,12 +58,12 @@ bash scripts/package-macos.sh
 open "dist/16ch IR Renderer.app"
 ```
 
-打包脚本会将可执行文件、Info.plist 和参考 IR 资源目录组合为 app，并进行本机临时签名。
+打包脚本会将可执行文件、`Info.plist` 和参考 IR 资源目录组合为 app，并进行本机临时签名。
 该签名不等于 Developer ID 签名或公证，不能保证其他电脑直接通过 Gatekeeper。
-当前验证环境为 Apple Silicon；未验证 Intel 或 Windows 构建。
 
 ## 文档
 
+- [Windows 移植架构说明](docs/WINDOWS_ARCHITECTURE_PLAN.md)：Windows x64 模块边界、DSP、WASAPI/ASIO 与 OSC 桥接说明。
 - [当前源码实现说明](docs/CURRENT_IMPLEMENTATION.md)：模块职责、信号流程、文件协议与参数。
 - [Windows 版本需求](docs/WINDOWS_REQUIREMENTS.md)：功能和验收要求，不规定技术栈或实现方式。
 - [已知限制与验证记录](docs/STATUS.md)：当前行为、尚未完成部分及验证范围。
